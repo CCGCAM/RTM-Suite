@@ -237,7 +237,7 @@ def inform(
 
     co = 1 - np.exp(-k * sd / np.cos(tto_))
     cs = 1 - np.exp(-k * sd / np.cos(tts_))
-    g = ((np.tan(tto_) ** 2 + np.tan(tts_)) ** 2 - 2 * np.tan(tto_) * np.tan(tts_) * np.cos(psi_)) ** 0.5
+    g = (np.tan(tto_) ** 2 + np.tan(tts_) ** 2 - 2 * np.tan(tto_) * np.tan(tts_) * np.cos(psi_)) ** 0.5
     p = np.exp(-g * h / cd)
 
     Fcd = co * cs + p * (co * (1 - co) * cs * (1 - cs)) ** 0.5
