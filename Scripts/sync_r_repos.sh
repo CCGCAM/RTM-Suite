@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Publish ToolsRTM and SCOPEinR from RTM-Suite to their standalone GitLab repos.
 #
-# Each publish creates a fresh one-commit repository and force-pushes it as
-# `main`. This intentionally replaces the destination history. Make package
-# changes in RTM-Suite, not in the standalone GitLab repositories.
+# Each publish clones the current GitLab repo, replaces its contents with the
+# package from RTM-Suite, shows the changed files, asks for a commit message
+# (Enter = "update") and pushes it on top of the existing history (plain
+# `git push`, never a force-push). If nothing changed, no commit is made. Make package changes in RTM-Suite, not in the standalone
+# GitLab repositories.
 #
 # Usage:
 #   Scripts/sync_r_repos.sh              # publish both packages
@@ -16,6 +18,8 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRATCH_DIR="${TMPDIR:-/tmp}/rtm_suite_r_sync"
+COMMIT_MSG="update"
+BRANCH="main"
 
 declare -A SOURCES=(
   [toolsrtm]="ToolsRTM"
@@ -25,14 +29,11 @@ declare -A REMOTES=(
   [toolsrtm]="git@gitlab.com:caminoccg/toolsrtm.git"
   [scopeinr]="git@gitlab.com:caminoccg/scopeinr.git"
 )
-declare -A COMMIT_MSGS=(
-  [toolsrtm]="ToolsRTM: publish current RTM-Suite package"
-  [scopeinr]="SCOPEinR: publish current RTM-Suite package"
-)
 
 sync_one() {
   local pkg="$1"
   local src="$REPO_ROOT/${SOURCES[$pkg]}"
+  local stage="$SCRATCH_DIR/$pkg-stage"
   local dst="$SCRATCH_DIR/$pkg"
   local remote="${REMOTES[$pkg]}"
 
@@ -42,35 +43,53 @@ sync_one() {
   fi
 
   echo "== ${SOURCES[$pkg]} -> $remote =="
-  rm -rf "$dst"
-  mkdir -p "$dst"
-  cp -r "$src/." "$dst/"
 
-  # Remove repository metadata and local R build/check artifacts.
-  find "$dst" -type d \( \
+  # 1. Stage a clean copy of the package (without repo metadata or local
+  #    R build/check artifacts).
+  rm -rf "$stage"
+  mkdir -p "$stage"
+  cp -r "$src/." "$stage/"
+  find "$stage" -type d \( \
     -name ".git" -o \
     -name ".Rcheck" -o \
     -name "revdep" -o \
     -name "check" \
   \) -exec rm -rf {} + 2>/dev/null || true
-  find "$dst" -type f \( \
+  find "$stage" -type f \( \
     -name ".Rhistory" -o \
     -name ".RData" -o \
     -name "*.Rproj.user" -o \
     -name "*.tar.gz" \
   \) -delete
 
+  # 2. Clone the current GitLab repo, keeping its history.
+  rm -rf "$dst"
+  git clone -q --branch "$BRANCH" "$remote" "$dst"
+
+  # 3. Replace the working tree with the staged package (keep .git), so
+  #    files deleted in RTM-Suite are also deleted in GitLab.
+  find "$dst" -mindepth 1 -maxdepth 1 ! -name ".git" -exec rm -rf {} +
+  cp -r "$stage/." "$dst/"
+
+  # 4. Commit + normal push, only if something changed.
   (
     cd "$dst"
-    git init -q
     git add -A
-    git commit -q -m "${COMMIT_MSGS[$pkg]}"
-    git branch -M main
-    git remote add origin "$remote"
-    git push --force -u origin main
+    if git diff --cached --quiet; then
+      echo "No changes -- nothing to publish."
+    else
+      git diff --cached --stat
+      local msg=""
+      if [ -t 0 ]; then
+        read -r -p "Commit message for ${SOURCES[$pkg]} [$COMMIT_MSG]: " msg
+      fi
+      git commit -q -m "${msg:-$COMMIT_MSG}"
+      git push origin "$BRANCH"
+    fi
   )
 
-  echo "== ${SOURCES[$pkg]} published =="
+  rm -rf "$stage"
+  echo "== ${SOURCES[$pkg]} done =="
   echo
 }
 

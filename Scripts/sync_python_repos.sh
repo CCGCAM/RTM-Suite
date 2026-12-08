@@ -6,20 +6,19 @@
 # RTM-Suite's current state -- there is NO automatic sync, this script IS
 # the sync step.
 #
-# What it does, per package: copies the package folder to a scratch
-# directory (skipping build artifacts), creates a FRESH single commit
-# there, and force-pushes it as `main` to the package's own repo. Each
-# publish therefore REPLACES that repo's entire history with one new
-# commit -- intentional, so nothing needs merging/reconciling, but it
-# means: don't make edits directly in ToolsRTMinPython/scopeinpython on
-# GitHub (a UI edit, a PR merge, ...) expecting them to survive -- the
-# next sync overwrites them. Always edit inside RTM-Suite (python/toolsrtm,
-# python/scopeinpython) and re-run this script to publish.
+# What it does, per package: clones the package's GitHub repo, replaces its
+# contents with the package folder from RTM-Suite (skipping build
+# artifacts), shows the changed files, asks for a commit message
+# (Enter = "update") and pushes it on top of the existing history (plain
+# `git push`, never a force-push). If nothing changed, no commit is made.
+# Always edit inside RTM-Suite (python/toolsrtm, python/scopeinpython) and
+# re-run this script to publish -- edits made directly on GitHub are
+# overwritten by the next sync (as a normal, visible commit).
 #
 # Usage:
-#   scripts/sync_python_repos.sh                  # sync both packages
-#   scripts/sync_python_repos.sh toolsrtm          # just one
-#   scripts/sync_python_repos.sh scopeinpython
+#   Scripts/sync_python_repos.sh                  # sync both packages
+#   Scripts/sync_python_repos.sh toolsrtm         # just one
+#   Scripts/sync_python_repos.sh scopeinpython
 #
 # Requires: an SSH remote you can push to (git@github.com:CCGCAM/...).
 
@@ -27,19 +26,18 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRATCH_DIR="${TMPDIR:-/tmp}/rtm_suite_python_sync"
+COMMIT_MSG="update"
+BRANCH="main"
 
 declare -A REMOTES=(
   [toolsrtm]="git@github.com:CCGCAM/ToolsRTMinPython.git"
   [scopeinpython]="git@github.com:CCGCAM/scopeinpython.git"
 )
-declare -A COMMIT_MSGS=(
-  [toolsrtm]="toolsrtm: Python port of ToolsRTM (leaf/canopy RTMs, sensor convolution, spectral indices)"
-  [scopeinpython]="scopeinpython: Python port of SCOPEinR (soil, canopy BRDF, biochemistry, energy balance, fluorescence)"
-)
 
 sync_one() {
   local pkg="$1"
   local src="$REPO_ROOT/python/$pkg"
+  local stage="$SCRATCH_DIR/$pkg-stage"
   local dst="$SCRATCH_DIR/$pkg"
   local remote="${REMOTES[$pkg]}"
 
@@ -49,24 +47,41 @@ sync_one() {
   fi
 
   echo "== $pkg -> $remote =="
+
+  # 1. Stage a clean copy -- never want local build artifacts in the published repo.
+  rm -rf "$stage"
+  mkdir -p "$stage"
+  cp -r "$src/." "$stage/"
+  find "$stage" -type d \( -name ".git" -o -name "__pycache__" -o -name "*.egg-info" -o -name ".pytest_cache" \) -exec rm -rf {} + 2>/dev/null || true
+  printf '__pycache__/\n*.egg-info/\n.pytest_cache/\n*.pyc\nbuild/\ndist/\n' > "$stage/.gitignore"
+
+  # 2. Clone the current GitHub repo, keeping its history.
   rm -rf "$dst"
-  mkdir -p "$dst"
-  cp -r "$src/." "$dst/"
+  git clone -q --branch "$BRANCH" "$remote" "$dst"
 
-  # Strip local build artifacts -- never want these in the published repo.
-  find "$dst" -type d \( -name "__pycache__" -o -name "*.egg-info" -o -name ".pytest_cache" \) -exec rm -rf {} + 2>/dev/null || true
+  # 3. Replace the working tree with the staged package (keep .git), so
+  #    files deleted in RTM-Suite are also deleted on GitHub.
+  find "$dst" -mindepth 1 -maxdepth 1 ! -name ".git" -exec rm -rf {} +
+  cp -r "$stage/." "$dst/"
 
-  printf '__pycache__/\n*.egg-info/\n.pytest_cache/\n*.pyc\nbuild/\ndist/\n' > "$dst/.gitignore"
-
+  # 4. Commit + normal push, only if something changed.
   ( cd "$dst"
-    git init -q
     git add -A
-    git commit -q -m "${COMMIT_MSGS[$pkg]}"
-    git branch -M main
-    git remote add origin "$remote"
-    git push --force -u origin main
+    if git diff --cached --quiet; then
+      echo "No changes -- nothing to publish."
+    else
+      git diff --cached --stat
+      local msg=""
+      if [ -t 0 ]; then
+        read -r -p "Commit message for $pkg [$COMMIT_MSG]: " msg
+      fi
+      git commit -q -m "${msg:-$COMMIT_MSG}"
+      git push origin "$BRANCH"
+    fi
   )
-  echo "== $pkg published =="
+
+  rm -rf "$stage"
+  echo "== $pkg done =="
   echo
 }
 
