@@ -233,7 +233,7 @@ co <- 1 - exp(-k * sd / cos(tto_) ) # eq 1 from Rosema et al 1992
 # Ground coverage by shadow (cs) under a solar zenith angle teta_s
 cs <- 1 - exp(-k * sd / cos(tts_) )
 # Geometrical factor (g) depending on the illumination and viewing geometry
-g <- ((tan(tto_)^2 + tan(tts_))^2 - 2 * tan(tto_) * tan(tts_) * cos(psi_))^(0.5)
+g <- (tan(tto_)^2 + tan(tts_)^2 - 2 * tan(tto_) * tan(tts_) * cos(psi_))^(0.5)
 
 # Correlation coefficient (p)
 
