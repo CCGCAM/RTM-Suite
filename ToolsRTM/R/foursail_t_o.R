@@ -204,6 +204,8 @@ litab<- (tx1 + tx2) / 2
 		rsodt	 <-  0*rsoil
 		rsost	 <-  rsoil
 		rsot	 <-  rsoil
+		TSD <- 1 + 0 * rsoil
+		TDD <- 1 + 0 * rsoil
 
 	} else {
     
@@ -307,13 +309,14 @@ litab<- (tx1 + tx2) / 2
   rsodt <- rsod + ((tss + tsd) * tdo + (tsd + tss * rsoil * rdd) * too) * rsoil / dn
   rsost <- rsos + tsstoo * rsoil
   rsot <- rsost + rsodt
+  TSD <- tss + (tsd + tss * rsoil * rdd) / dn
+  TDD <- tdd / dn
 }
-LSTa<- list(rdot,rsot,rddt,rsdt)
 
 PARdifo = skyl;
 PARdiro = 1 - skyl;
 
-trans_hemi = (rdot * PARdiro + rsot * PARdifo) / (PARdiro + PARdifo)
+trans_hemi = (TSD * PARdiro + TDD * PARdifo) / (PARdiro + PARdifo)
 
 
 return(trans_hemi)
