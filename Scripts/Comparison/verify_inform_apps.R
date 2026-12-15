@@ -23,7 +23,7 @@ for (skyl in c(0, 0.4, 1)) {
 }
 cat("PASS R crown transmittance bare-canopy limit\n")
 
-for (app_file in c("Apps/RTMs/app.R", "AEO-Course/Apps/RTMs/app.R")) {
+for (app_file in c("Apps/RTMs/app.R", "Courses/AEO-Course/Apps/RTMs/app.R")) {
   app <- new.env(parent = globalenv())
   sys.source(app_file, envir = app)
   actual <- app$run_canopy_model(lut, "inform", "PROSPECT-D", soil)

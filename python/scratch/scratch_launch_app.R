@@ -3,4 +3,4 @@
 this_file <- sub("^--file=", "", grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE))
 root <- normalizePath(file.path(dirname(this_file), "..", ".."))
 t0 <- Sys.time()
-shiny::runApp(file.path(root, "AEO-Course/Apps/RTMs"), port = 8931, launch.browser = FALSE, host = "127.0.0.1")
+shiny::runApp(file.path(root, "Courses/AEO-Course/Apps/RTMs"), port = 8931, launch.browser = FALSE, host = "127.0.0.1")
