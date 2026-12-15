@@ -1,0 +1,244 @@
+---
+title: "08. Forest Canopies: Coupling STEMMUS, MARMIT and INFORM+Fluspect"
+format:
+  html:
+    toc: true
+---
+
+
+## What you will learn
+
+t07 asked the same question for a homogeneous crop/grassland canopy
+(fourSAIL2). This tutorial repeats the exact same five-step chain --
+STEMMUS -> MARMIT -> canopy model -> spectral sensitivity -> sensor
+index -- but with **INFORM**, a forest-stand model with real crown
+geometry (`LAI` for the overstorey, plus an understorey `LAIu`),
+and **Fluspect-B** leaf optics instead of PROSPECT-PRO. The point is
+not just "another canopy model": INFORM's two-layer structure
+produces a genuinely different answer to t07's central question, and
+that difference is itself the lesson.
+
+## The pipeline (same as t07, different canopy model)
+
+```text
+  Rainfall / forcing
+        |
+        v
+  STEMMUS            Theta_soil(t, z)
+        |
+        v
+  MARMIT             Rsoil(lambda, theta)
+        |
+        v
+  INFORM +           R_TOC(lambda, LAI, theta)
+  Fluspect-B         (overstorey LAI + understorey LAIu)
+        |
+        v
+  Spectral            d R_TOC / d theta
+  sensitivity          (and d R_TOC / d soil-type)
+        |
+        v
+  Sensor bands /      N870
+  indices
+```
+
+## Functions used in this tutorial
+
+| Function | Package | What it does |
+|---|---|---|
+| `get_stemmus()` | stemmus | Step 1: simulate the soil-water state over time (identical to t07). |
+| `get_marmit_rsoil(soil_id=...)` | toolsrtm | Step 2: soil reflectance spectrum (identical to t07). |
+| `inform(leaf_model="Fluspect-B")` | toolsrtm | Step 3: forest TOC reflectance -- needs `LAIu`/`sd`/`cd`/ `h`/`skyl` (understorey/crown geometry) beyond fourSAIL's own inputs, plus Fluspect's `Cs`/`fqe`/`Cx` leaf keys. |
+| `get_indices()` | toolsrtm | Step 5: `N870`, as in t07. |
+
+## Step 1-2: soil-water state and soil optics (identical to t07)
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+from stemmus import get_stemmus, Constants
+from toolsrtm.marmit import get_marmit_rsoil
+
+res = get_stemmus(max_KT=90)
+co = Constants()
+Theta_r = co["ResidualMC"][0]; Theta_s = co["SaturatedMC"][0]
+Se = (res["Sim_Theta"][:, 0] - Theta_r) / (Theta_s - Theta_r)
+wl_full = np.arange(400, 2501)   # what get_marmit_rsoil needs
+wl = np.arange(400, 2401)        # inform()'s own Fluspect-truncated output grid
+
+h_dry, h_wet = 75, 82   # same states as t07
+soil_dry = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl_full)
+soil_wet = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_wet - 1]), wl_out=wl_full)
+soil_clay = get_marmit_rsoil(soil_id=2, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl_full)
+soil_sand = get_marmit_rsoil(soil_id=17, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl_full)
+```
+
+![Same soil optics as t07 (Step 2) -- reused here as INFORM's soil background.](_figures/t08_soil_reflectance_states.png){fig-alt="Soil reflectance spectra for dry, medium, and wet STEMMUS-simulated soil-water states, same as t07"}
+
+Note: `get_marmit_rsoil()` is still asked for the full 400-2500nm
+spectrum (matching t07). `inform()`'s own internal understorey SAIL
+step needs that full resolution even though its final Fluspect-B
+output is truncated to 400-2400nm -- passing an already-truncated
+soil spectrum crashes with a shape mismatch inside
+`foursail_inform`.
+
+## Step 3: MARMIT -> INFORM+Fluspect-B -- forest TOC reflectance
+
+```python
+from toolsrtm.inform import inform
+
+def make_lut(LAI):
+    return dict(N=1.5, Cab=40, Car=8, Anth=1, Cbrown=0, EWT=0.01, LMA=0.009, Cs=0.0, fqe=0.01, Cx=0.0, alpha=40,
+                LIDFa=-0.35, LIDFb=-0.15, TypeLidf=1, LAI=max(LAI, 1e-3), hspot=0.01, tts=30, tto=0, psi=0,
+                LAIu=1, sd=200, cd=6, h=15, skyl=0.1)   # LAIu: FIXED understorey LAI, independent of overstorey LAI
+
+def rtoc(rsoil, LAI):
+    # rsoil here is STEMMUS+MARMIT's own simulated soil spectrum
+    # (soil_dry.rsoil_wet / soil_wet.rsoil_wet from Step 1-2 above),
+    # not a generic fixed default -- this is the actual coupling point.
+    return inform(make_lut(LAI), rsoil, leaf_model="Fluspect-B")
+
+lai_grid = np.array([0, 0.5, 1, 2, 3, 5])
+```
+
+`LAIu=1` (a fixed, always-present understorey) is the key structural
+difference from t07's single-layer fourSAIL2 canopy -- keep it in
+mind for Step 4's result.
+
+## Step 4: full-spectrum sensitivity heatmaps
+
+```python
+rtoc_dry = np.array([rtoc(soil_dry.rsoil_wet, lai) for lai in lai_grid])
+rtoc_wet = np.array([rtoc(soil_wet.rsoil_wet, lai) for lai in lai_grid])
+moisture_sens = np.abs(rtoc_wet - rtoc_dry)
+
+rtoc_clay = np.array([rtoc(soil_clay.rsoil_wet, lai) for lai in lai_grid])
+rtoc_sand = np.array([rtoc(soil_sand.rsoil_wet, lai) for lai in lai_grid])
+soiltype_sens = np.maximum(np.abs(rtoc_clay - rtoc_dry),
+                            np.maximum(np.abs(rtoc_sand - rtoc_dry), np.abs(rtoc_sand - rtoc_clay)))
+
+def heatmap(data, title, cmap):
+    plt.figure(figsize=(9, 4.5))
+    extent = [wl.min(), wl.max(), lai_grid.min(), lai_grid.max()]
+    im = plt.imshow(data, aspect="auto", origin="lower", extent=extent, cmap=cmap,
+                     vmax=max(moisture_sens.max(), soiltype_sens.max()))
+    plt.colorbar(im, label="|delta reflectance|")
+    for b in [490, 560, 665, 842, 1610, 2190]:
+        plt.axvline(b, color="white", lw=0.6, alpha=0.6)
+    plt.xlabel("Wavelength (nm)"); plt.ylabel("Overstorey LAI"); plt.title(title)
+
+heatmap(moisture_sens, "INFORM+Fluspect-B: moisture sensitivity |R(wet)-R(dry)|", "viridis")
+heatmap(soiltype_sens, "INFORM+Fluspect-B: soil-type sensitivity (max spread, loam/clay/sand)", "magma")
+```
+
+![Real output.](_figures/t08_moisture_sensitivity_heatmap.png){fig-alt="Heatmap of moisture sensitivity across wavelength and overstorey LAI for the INFORM forest canopy, real output"}
+
+![Real output -- the soil signal remains visible at LAI=5.](_figures/t08_soiltype_sensitivity_heatmap.png){fig-alt="Heatmap of soil-type sensitivity across wavelength and overstorey LAI for the INFORM forest canopy, real output"}
+
+## Step 5: from full-spectrum sensitivity to a single sensor index
+
+```python
+from toolsrtm.indices import get_indices
+
+def n870(rsot_row):
+    return float(get_indices(wl, rsot_row, spectral_domain="SWIR")["N870"][0])
+
+lai_fine = np.array([0.1, 0.3, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8])
+moisture_n870 = np.array([abs(n870(rtoc(soil_wet.rsoil_wet, l)) - n870(rtoc(soil_dry.rsoil_wet, l))) for l in lai_fine])
+soiltype_n870 = np.array([
+    max(n870(rtoc(soil_dry.rsoil_wet, l)), n870(rtoc(soil_clay.rsoil_wet, l)), n870(rtoc(soil_sand.rsoil_wet, l))) -
+    min(n870(rtoc(soil_dry.rsoil_wet, l)), n870(rtoc(soil_clay.rsoil_wet, l)), n870(rtoc(soil_sand.rsoil_wet, l)))
+    for l in lai_fine])
+
+plt.figure(figsize=(8, 5))
+plt.plot(lai_fine, soiltype_n870, "o-", lw=2, color="sienna", label="soil-TYPE sensitivity (loam/clay/sand spread)")
+plt.plot(lai_fine, moisture_n870, "s-", lw=2, color="steelblue", label="STEMMUS-MOISTURE sensitivity (dry vs wet)")
+plt.xlabel("Overstorey LAI"); plt.ylabel("N870 spread (SWIR moisture index)")
+plt.title("Forest canopy (INFORM): from full-spectrum sensitivity to a single sensor index")
+plt.legend()
+```
+
+![Real output: both soil signals remain measurable as overstorey LAI increases.](_figures/t08_lai_saturation.png){fig-alt="N870 spread from soil-type and moisture differences vs overstorey LAI for the INFORM forest canopy, real output"}
+
+## Step 6: full-spectrum parameter sweeps
+
+Same idea as t07's Step 6, this time through the forest canopy:
+
+```python
+cmap = plt.cm.viridis
+eps_grid = np.linspace(0.05, 0.95, 8)
+plt.figure(figsize=(8, 5))
+for i, eps in enumerate(eps_grid):
+    soil = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(eps), wl_out=wl_full)
+    plt.plot(wl, rtoc(soil.rsoil_wet, 2), lw=1.6, color=cmap(i / (len(eps_grid) - 1)), label=f"eps={eps:.2f}")
+plt.xlabel("Wavelength (nm)"); plt.ylabel("Forest TOC reflectance (INFORM, Fluspect-B)")
+plt.title("Sweeping MARMIT eps (0.05-0.95): full-spectrum effect at overstorey LAI=2")
+plt.legend(fontsize=7, ncol=2)
+```
+
+![Real output.](_figures/t08_sweep_marmit_eps.png){fig-alt="Forest TOC reflectance curves for a sweep of MARMIT eps, colour-graded, real output"}
+
+```python
+ks_daily = np.array([2, 5, 10.5, 30, 68, 150])
+ks_vals = ks_daily / (3600 * 24)
+se_ks = []
+for k in ks_vals:
+    r = get_stemmus(Ks=float(k), max_KT=90)
+    se_ks.append(float((r["Sim_Theta"][74, 0] - Theta_r) / (Theta_s - Theta_r)))
+
+plt.figure(figsize=(8, 5))
+for i, (k, se) in enumerate(zip(ks_daily, se_ks)):
+    soil = get_marmit_rsoil(soil_id=1, L=0.05, eps=se, wl_out=wl_full)
+    plt.plot(wl, rtoc(soil.rsoil_wet, 2), lw=1.6, color=cmap(i / (len(ks_daily) - 1)), label=f"Ks={k} cm/day (Se={se:.2f})")
+plt.xlabel("Wavelength (nm)"); plt.ylabel("Forest TOC reflectance (INFORM, Fluspect-B)")
+plt.title("Sweeping STEMMUS Ks: propagated through MARMIT to forest TOC reflectance (hour 75, LAI=2)")
+plt.legend(fontsize=7)
+```
+
+![Real output.](_figures/t08_sweep_stemmus_ks.png){fig-alt="Forest TOC reflectance curves for a sweep of STEMMUS Ks, propagated through MARMIT, colour-graded, real output"}
+
+```python
+lai_sweep = np.array([0, 0.3, 0.5, 1, 1.5, 2, 3, 5, 7, 10])
+cmap2 = plt.cm.YlOrRd
+plt.figure(figsize=(8, 5))
+for i, lai in enumerate(lai_sweep):
+    plt.plot(wl, rtoc(soil_dry.rsoil_wet, lai), lw=1.6, color=cmap2(0.2 + 0.75 * i / (len(lai_sweep) - 1)), label=f"LAI={lai}")
+plt.xlabel("Wavelength (nm)"); plt.ylabel("Forest TOC reflectance (INFORM, Fluspect-B)")
+plt.title("Sweeping overstorey LAI (0-10) in this STEMMUS+MARMIT configuration (hour 75, loam, LAIu=1)")
+plt.legend(fontsize=7, ncol=2)
+```
+
+![Real output: the LAI sweep retains a soil contribution from the fixed understorey and crown gaps.](_figures/t08_sweep_lai_curves.png){fig-alt="Forest TOC reflectance curves for an overstorey LAI sweep, colour-graded, real output"}
+
+## Interpretation: the soil signal persists under a forest canopy
+
+```text
+LAI:               0.1    0.3    0.5    1      1.5    2      3      4      5      6      8
+soil-type spread:  0.051  0.049  0.047  0.044  0.041  0.038  0.036  0.035  0.035  0.040  0.049
+moisture spread:   0.067  0.064  0.061  0.055  0.050  0.047  0.042  0.040  0.039  0.039  0.039
+```
+
+In t07 (fourSAIL2, single homogeneous layer), soil sensitivities
+decayed toward zero as LAI grew. With the corrected INFORM crown
+transmittance, both N870 spreads remain measurable at overstorey LAI=5:
+0.039 for moisture and 0.035 for soil type. The soil-type spread is
+not monotonic over this range; it rises again beyond LAI=5. INFORM's
+fixed `LAIu=1` understorey and crown-gap geometry allow soil effects
+to remain visible. The exact spread depends on the chosen soils,
+geometry, and index, so the figure is a scenario-specific example.
+
+## Try it yourself
+
+- Repeat Step 3-5 with `LAIu=0` (no understorey at all) and see the
+  curves fall toward zero at high overstorey LAI, much like t07 --
+  confirming `LAIu` is what was keeping the soil signal alive.
+- Vary `sd`/`cd`/`h` (stem density, crown diameter, tree
+  height) -- INFORM's crown geometry, not just LAI, controls how much
+  ground is visible between trees.
+
+## Next
+
+- **t09**: the same idea through the full SCOPE pipeline, adding
+  apparent reflectance and SIF to the comparison.
+- **t10**: adapting all of this to real satellite bands -- the closing
+  real-world application.

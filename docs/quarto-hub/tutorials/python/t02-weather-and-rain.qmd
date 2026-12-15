@@ -1,0 +1,110 @@
+---
+title: "02. What Makes STEMMUS Vary: Weather and Rain"
+format:
+  html:
+    toc: true
+---
+
+
+## What you will learn
+
+- What actually drives hour-to-hour variation in a STEMMUS run: real
+  2013 meteorological forcing, not a random process.
+- How to find and read a real rain event in the output.
+- How far a rain event actually penetrates into the soil column.
+
+## Concept
+
+t01 showed a clear diurnal cycle in surface moisture and temperature.
+That cycle -- and the rain spikes that interrupt it -- come entirely
+from `Forcing_PARM`/`Evap_Cal`/`h_BC`: literal, hardcoded 2013
+field-campaign weather data (daily temperature/wind/humidity extremes,
+plus the exact timing and amount of every real rain event that
+occurred). Nothing in a `get_stemmus()` run is random; the same call
+always reproduces the same weather.
+
+## Python function used in this tutorial
+
+| Function | What it does |
+|---|---|
+| `get_stemmus()` | As in t01 -- `res["Precip_ts"]` (this hour's real rain rate, cm/s) is the key new field used here. |
+
+## Run the example
+
+```python
+import numpy as np
+from stemmus import get_stemmus, Constants
+
+res = get_stemmus(max_KT=90)   # crosses the first real 2013 rain event, hour 80-82
+rain_hours = np.where(res["Precip_ts"] > 0)[0] + 1
+print("Rain hours:", rain_hours)
+print("Rain rate during the event:", np.unique(res["Precip_ts"][res["Precip_ts"] > 0]), "cm/s")
+```
+
+```text
+Rain hours: [80 81 82]
+Rain rate during the event: [6.94444444e-05] cm/s
+```
+
+## Surface response to the rain event
+
+```python
+import matplotlib.pyplot as plt
+
+surface_h = res["hhh"][-1, :]
+plt.figure(figsize=(8, 5))
+plt.plot(range(1, res["KT"] + 1), surface_h, lw=2, color="steelblue")
+plt.axvspan(80, 82, color="grey", alpha=0.2)
+plt.text(81, max(surface_h) * 0.9, "rain\n(hour 80-82)", ha="center")
+plt.xlabel("Hour"); plt.ylabel("Surface matric potential (cm)")
+plt.title("Surface wetting response to a real 2013 rain event")
+```
+
+![Real output: infiltration then redistribution.](_figures/t02_rain_response.png){fig-alt="Surface matric potential before, during, and after a real rain event, real output"}
+
+## Depth profile: how far did the wetting front reach?
+
+```python
+co = Constants()
+# Sim_Theta's columns run SURFACE-FIRST (see t05) -- depth_cm must match that.
+deltz_sf = co["DeltZ"][::-1]
+depth_cm = np.cumsum(deltz_sf) - deltz_sf / 2
+theta_before = res["Sim_Theta"][74, :]   # hour 75, before the rain
+theta_after = res["Sim_Theta"][84, :]    # hour 85, just after
+
+plt.figure(figsize=(8, 5))
+plt.plot(theta_before, depth_cm, lw=2, color="peru", label="hour 75 (before rain)")
+plt.plot(theta_after, depth_cm, lw=2, color="steelblue", label="hour 85 (after rain)")
+plt.gca().invert_yaxis()
+plt.xlabel("Liquid moisture content (volumetric)"); plt.ylabel("Depth below surface (cm)")
+plt.title("Moisture profile: before vs. just after the rain event")
+plt.legend()
+```
+
+![Real output: only the near-surface layers show a visible increase.](_figures/t02_depth_profile.png){fig-alt="Moisture content profile before and after the rain event, by depth, real output"}
+
+## Interpretation
+
+The surface matric potential shoots up sharply (toward less negative,
+wetter values) right at hour 80-82, then dries back out over the
+following ~2 days as the diurnal evapotranspiration cycle resumes --
+the expected infiltration-then-redistribution signature. The depth
+profile shows *why* that recovery is so fast: 0.25cm of rain over one
+hour wets the top few cm of a loam soil, not the full 300cm column --
+there just isn't much extra water stored to slowly drain away.
+
+## Try it yourself
+
+- Compare this small event (0.25cm/hour, 3 hours) to the year's
+  biggest one: `get_stemmus(max_KT=970)` reaches the hour 952-964
+  storm (~2cm total). Does the depth profile penetrate further?
+- Look up `res["Precip_ts"]` for a run that includes hour 223-227 or
+  489-490 -- two of the other real 2013 rain events -- and compare
+  their surface response to this one.
+
+## Next
+
+- **t03**: sensitivity analysis -- change the soil itself (not the
+  weather) and see how the same rain event responds differently.
+- **t04**: a real application -- using this moisture time series to
+  drive a dynamic soil-reflectance spectrum with MARMIT.

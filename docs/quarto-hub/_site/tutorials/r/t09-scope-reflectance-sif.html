@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<title>09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, SIF, and GPP</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">09. Coupling STEMMUS, MARMIT and SCOPE:
+Reflectance, Apparent Reflectance, SIF, and GPP</h1>
+
+
+
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">suppressMessages</span>(devtools<span class="sc">::</span><span class="fu">load_all</span>(<span class="st">&quot;../../ToolsRTM&quot;</span>, <span class="at">quiet =</span> <span class="cn">TRUE</span>))</span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="fu">suppressMessages</span>(devtools<span class="sc">::</span><span class="fu">load_all</span>(<span class="st">&quot;../../SCOPEinR&quot;</span>, <span class="at">quiet =</span> <span class="cn">TRUE</span>))</span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="fu">source</span>(<span class="st">&quot;load_stemmus.R&quot;</span>)</span></code></pre></div>
+<div id="what-this-tutorial-covers" class="section level2">
+<h2>What this tutorial covers</h2>
+<p>t07 and t08 followed a STEMMUS-simulated soil-moisture perturbation
+through pure reflectance models. Solar-induced fluorescence (SIF) and
+gross photosynthesis (GPP) need a fundamentally different model – they
+are not reflected sunlight, but a byproduct of the leaf’s own
+photosynthetic machinery. <code>SCOPEinR::get.SCOPE()</code> simulates
+all of this together, and now accepts STEMMUS+MARMIT’s own soil spectrum
+directly (<code>rsoil = ...</code>), so the same real rain event can be
+compared across <strong>four</strong> simulated top-of-canopy quantities
+at once: true bidirectional reflectance, apparent reflectance, SIF, and
+GPP.</p>
+</div>
+<div id="the-pipeline" class="section level2">
+<h2>The pipeline</h2>
+<pre><code>  Rainfall / forcing
+        |
+        v
+  STEMMUS            Theta_soil(t, z)
+        |
+        v
+  MARMIT             Rsoil(lambda, theta)
+        |
+        v
+  SCOPE               rso(lambda, LAI, theta)     [true BRF]
+  (ebal + rtmo + rtmf) refl(lambda, LAI, theta)    [apparent reflectance]
+                       LoF(lambda, LAI, theta)     [SIF radiance]
+                       Actot(LAI, theta)           [GPP]
+        |
+        v
+  Spectral / scalar    d rso,refl / d theta   vs.   d LoF / d theta   vs.   d Actot / d theta
+  sensitivity
+        |
+        v
+  Sensor bands /      N870 (reflectance)  vs.  F740 (SIF)  vs.  Actot (GPP)
+  indices</code></pre>
+</div>
+<div id="r-functions-used-in-this-tutorial" class="section level2">
+<h2>R functions used in this tutorial</h2>
+<table>
+<colgroup>
+<col width="33%" />
+<col width="33%" />
+<col width="33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Function</th>
+<th>Package</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>get.stemmus()</code>, <code>get.marmit.rsoil()</code></td>
+<td>STEMMUS-R, ToolsRTM</td>
+<td>As in t07/t08.</td>
+</tr>
+<tr class="even">
+<td><code>get.SCOPE(rsoil = ...)</code></td>
+<td>SCOPEinR</td>
+<td>Full SCOPE simulation for one LUT row, using STEMMUS+MARMIT’s soil
+spectrum directly instead of SCOPE’s own default/BSM soil.</td>
+</tr>
+<tr class="odd">
+<td><code>res$data.rad$rso</code></td>
+<td>SCOPEinR</td>
+<td>TOC bidirectional reflectance factor – the “true” canopy BRF.</td>
+</tr>
+<tr class="even">
+<td><code>res$data.rad$refl</code></td>
+<td>SCOPEinR</td>
+<td>TOC <strong>apparent</strong> reflectance – what a sensor sees under
+this run’s illumination geometry.</td>
+</tr>
+<tr class="odd">
+<td><code>res$data.rad$LoF_</code> / <code>$F685</code> /
+<code>$F740</code></td>
+<td>SCOPEinR</td>
+<td>Full TOC fluorescence radiance spectrum and its two classic
+peaks.</td>
+</tr>
+<tr class="even">
+<td><code>res$data.fluxes$Actot</code></td>
+<td>SCOPEinR</td>
+<td>Canopy-integrated net assimilation (GPP), umol CO2 m^-2 s^-1.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="step-1-2-soil-water-state-and-soil-optics-same-as-t07t08" class="section level2">
+<h2>Step 1-2: soil-water state and soil optics (same as t07/t08)</h2>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">get.stemmus</span>(<span class="at">max_KT =</span> <span class="dv">90</span>)</span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>co <span class="ot">&lt;-</span> <span class="fu">Constants</span>()</span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a>Theta_r <span class="ot">&lt;-</span> co<span class="sc">$</span>ResidualMC[<span class="dv">1</span>]; Theta_s <span class="ot">&lt;-</span> co<span class="sc">$</span>SaturatedMC[<span class="dv">1</span>]</span>
+<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a>Se <span class="ot">&lt;-</span> (res<span class="sc">$</span>Sim_Theta[, <span class="dv">1</span>] <span class="sc">-</span> Theta_r) <span class="sc">/</span> (Theta_s <span class="sc">-</span> Theta_r)</span>
+<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a>wl <span class="ot">&lt;-</span> <span class="dv">400</span><span class="sc">:</span><span class="dv">2400</span></span>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a></span>
+<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a>h_dry <span class="ot">&lt;-</span> <span class="dv">75</span>; h_med <span class="ot">&lt;-</span> <span class="dv">80</span>; h_wet <span class="ot">&lt;-</span> <span class="dv">82</span>   <span class="co"># same states as t07</span></span>
+<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a>soil_dry <span class="ot">&lt;-</span> <span class="fu">get.marmit.rsoil</span>(<span class="at">id =</span> <span class="dv">1</span>, <span class="at">L =</span> <span class="fl">0.05</span>, <span class="at">eps =</span> Se[h_dry])</span>
+<span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a>soil_med <span class="ot">&lt;-</span> <span class="fu">get.marmit.rsoil</span>(<span class="at">id =</span> <span class="dv">1</span>, <span class="at">L =</span> <span class="fl">0.05</span>, <span class="at">eps =</span> Se[h_med])</span>
+<span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a>soil_wet <span class="ot">&lt;-</span> <span class="fu">get.marmit.rsoil</span>(<span class="at">id =</span> <span class="dv">1</span>, <span class="at">L =</span> <span class="fl">0.05</span>, <span class="at">eps =</span> Se[h_wet])</span></code></pre></div>
+</div>
+<div id="step-3-stemmus---marmit---scope" class="section level2">
+<h2>Step 3: STEMMUS -&gt; MARMIT -&gt; SCOPE</h2>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>path_input <span class="ot">&lt;-</span> <span class="fu">system.file</span>(<span class="st">&quot;input&quot;</span>, <span class="at">package =</span> <span class="st">&quot;SCOPEinR&quot;</span>)</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>table.with.opts <span class="ot">&lt;-</span> <span class="fu">read.table</span>(<span class="fu">file.path</span>(path_input, <span class="st">&quot;setoptions.csv&quot;</span>), <span class="at">header =</span> <span class="cn">TRUE</span>, <span class="at">sep =</span> <span class="st">&quot;,&quot;</span>)</span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a>LUT_default <span class="ot">&lt;-</span> <span class="fu">read.table</span>(<span class="fu">file.path</span>(path_input, <span class="st">&quot;LUT_input.csv&quot;</span>), <span class="at">header =</span> <span class="cn">TRUE</span>, <span class="at">sep =</span> <span class="st">&quot;,&quot;</span>)</span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a></span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a>fill_nan <span class="ot">&lt;-</span> <span class="cf">function</span>(a) {</span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a>  <span class="co"># SCOPE&#39;s own solar irradiance spectrum is ~0 in narrow atmospheric water-vapour</span></span>
+<span id="cb4-7"><a href="#cb4-7" tabindex="-1"></a>  <span class="co"># bands (~1355-1410nm, ~1820-1940nm), so rso/refl are genuinely undefined (0/0)</span></span>
+<span id="cb4-8"><a href="#cb4-8" tabindex="-1"></a>  <span class="co"># there -- gap-filled by linear interpolation for display, not a bug.</span></span>
+<span id="cb4-9"><a href="#cb4-9" tabindex="-1"></a>  bad <span class="ot">&lt;-</span> <span class="fu">is.na</span>(a)</span>
+<span id="cb4-10"><a href="#cb4-10" tabindex="-1"></a>  <span class="cf">if</span> (<span class="fu">any</span>(bad)) a[bad] <span class="ot">&lt;-</span> <span class="fu">approx</span>(<span class="fu">which</span>(<span class="sc">!</span>bad), a[<span class="sc">!</span>bad], <span class="at">xout =</span> <span class="fu">which</span>(bad), <span class="at">rule =</span> <span class="dv">2</span>)<span class="sc">$</span>y</span>
+<span id="cb4-11"><a href="#cb4-11" tabindex="-1"></a>  a</span>
+<span id="cb4-12"><a href="#cb4-12" tabindex="-1"></a>}</span>
+<span id="cb4-13"><a href="#cb4-13" tabindex="-1"></a></span>
+<span id="cb4-14"><a href="#cb4-14" tabindex="-1"></a>run_scope <span class="ot">&lt;-</span> <span class="cf">function</span>(rsoil, LAI) {</span>
+<span id="cb4-15"><a href="#cb4-15" tabindex="-1"></a>  <span class="co"># rsoil here is STEMMUS+MARMIT&#39;s own simulated soil spectrum -- this</span></span>
+<span id="cb4-16"><a href="#cb4-16" tabindex="-1"></a>  <span class="co"># is the actual coupling point.</span></span>
+<span id="cb4-17"><a href="#cb4-17" tabindex="-1"></a>  lut2 <span class="ot">&lt;-</span> LUT_default[<span class="dv">1</span>, ]; lut2<span class="sc">$</span>LAI <span class="ot">&lt;-</span> LAI</span>
+<span id="cb4-18"><a href="#cb4-18" tabindex="-1"></a>  <span class="fu">suppressMessages</span>(<span class="fu">invisible</span>(<span class="fu">capture.output</span>(</span>
+<span id="cb4-19"><a href="#cb4-19" tabindex="-1"></a>    r <span class="ot">&lt;-</span> <span class="fu">get.SCOPE</span>(<span class="at">LUT =</span> lut2, <span class="at">options.SCOPE =</span> table.with.opts, <span class="at">optipar =</span> SCOPEinR<span class="sc">::</span>optipar2021.Pro.CX,</span>
+<span id="cb4-20"><a href="#cb4-20" tabindex="-1"></a>                    <span class="at">leaf.model =</span> <span class="st">&quot;fluspect-CX&quot;</span>, <span class="at">canopy.model =</span> <span class="st">&quot;fourSAIL&quot;</span>,</span>
+<span id="cb4-21"><a href="#cb4-21" tabindex="-1"></a>                    <span class="at">get.outputs =</span> <span class="st">&quot;ALL&quot;</span>, <span class="at">get.plots =</span> <span class="cn">FALSE</span>, <span class="at">rsoil =</span> rsoil[<span class="dv">1</span><span class="sc">:</span><span class="dv">2001</span>])[[<span class="dv">1</span>]]</span>
+<span id="cb4-22"><a href="#cb4-22" tabindex="-1"></a>  )))</span>
+<span id="cb4-23"><a href="#cb4-23" tabindex="-1"></a>  r</span>
+<span id="cb4-24"><a href="#cb4-24" tabindex="-1"></a>}</span>
+<span id="cb4-25"><a href="#cb4-25" tabindex="-1"></a>rso_of <span class="ot">&lt;-</span> <span class="cf">function</span>(rsoil, LAI) <span class="fu">fill_nan</span>(<span class="fu">run_scope</span>(rsoil, LAI)<span class="sc">$</span>data.rad<span class="sc">$</span>rso[<span class="dv">1</span><span class="sc">:</span><span class="dv">2001</span>])</span>
+<span id="cb4-26"><a href="#cb4-26" tabindex="-1"></a>refl_of <span class="ot">&lt;-</span> <span class="cf">function</span>(rsoil, LAI) <span class="fu">fill_nan</span>(<span class="fu">run_scope</span>(rsoil, LAI)<span class="sc">$</span>data.rad<span class="sc">$</span>refl[<span class="dv">1</span><span class="sc">:</span><span class="dv">2001</span>])</span>
+<span id="cb4-27"><a href="#cb4-27" tabindex="-1"></a></span>
+<span id="cb4-28"><a href="#cb4-28" tabindex="-1"></a>lai_grid <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="fl">0.5</span>, <span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>, <span class="dv">5</span>)</span></code></pre></div>
+</div>
+<div id="step-4-full-spectrum-sensitivity-reflectance-apparent-reflectance-sif" class="section level2">
+<h2>Step 4: full-spectrum sensitivity – reflectance, apparent
+reflectance, SIF</h2>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>rso_dry <span class="ot">&lt;-</span> <span class="fu">sapply</span>(lai_grid, <span class="cf">function</span>(l) <span class="fu">rso_of</span>(soil_dry<span class="sc">$</span>rsoil.wet, l))</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>rso_wet <span class="ot">&lt;-</span> <span class="fu">sapply</span>(lai_grid, <span class="cf">function</span>(l) <span class="fu">rso_of</span>(soil_wet<span class="sc">$</span>rsoil.wet, l))</span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>refl_dry <span class="ot">&lt;-</span> <span class="fu">sapply</span>(lai_grid, <span class="cf">function</span>(l) <span class="fu">refl_of</span>(soil_dry<span class="sc">$</span>rsoil.wet, l))</span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>refl_wet <span class="ot">&lt;-</span> <span class="fu">sapply</span>(lai_grid, <span class="cf">function</span>(l) <span class="fu">refl_of</span>(soil_wet<span class="sc">$</span>rsoil.wet, l))</span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a>moisture_sens_rso <span class="ot">&lt;-</span> <span class="fu">abs</span>(rso_wet <span class="sc">-</span> rso_dry)</span>
+<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a>moisture_sens_refl <span class="ot">&lt;-</span> <span class="fu">abs</span>(refl_wet <span class="sc">-</span> refl_dry)</span>
+<span id="cb5-7"><a href="#cb5-7" tabindex="-1"></a>vmax <span class="ot">&lt;-</span> <span class="fu">max</span>(moisture_sens_rso, moisture_sens_refl)</span>
+<span id="cb5-8"><a href="#cb5-8" tabindex="-1"></a></span>
+<span id="cb5-9"><a href="#cb5-9" tabindex="-1"></a><span class="fu">par</span>(<span class="at">mfrow =</span> <span class="fu">c</span>(<span class="dv">1</span>, <span class="dv">2</span>))</span>
+<span id="cb5-10"><a href="#cb5-10" tabindex="-1"></a><span class="fu">image</span>(wl, lai_grid, moisture_sens_rso, <span class="at">zlim =</span> <span class="fu">c</span>(<span class="dv">0</span>, vmax), <span class="at">col =</span> <span class="fu">hcl.colors</span>(<span class="dv">50</span>, <span class="st">&quot;Viridis&quot;</span>),</span>
+<span id="cb5-11"><a href="#cb5-11" tabindex="-1"></a>      <span class="at">xlab =</span> <span class="st">&quot;Wavelength (nm)&quot;</span>, <span class="at">ylab =</span> <span class="st">&quot;LAI&quot;</span>, <span class="at">main =</span> <span class="st">&quot;R_so (BRF): |R(wet)-R(dry)|&quot;</span>)</span>
+<span id="cb5-12"><a href="#cb5-12" tabindex="-1"></a><span class="fu">image</span>(wl, lai_grid, moisture_sens_refl, <span class="at">zlim =</span> <span class="fu">c</span>(<span class="dv">0</span>, vmax), <span class="at">col =</span> <span class="fu">hcl.colors</span>(<span class="dv">50</span>, <span class="st">&quot;Viridis&quot;</span>),</span>
+<span id="cb5-13"><a href="#cb5-13" tabindex="-1"></a>      <span class="at">xlab =</span> <span class="st">&quot;Wavelength (nm)&quot;</span>, <span class="at">ylab =</span> <span class="st">&quot;LAI&quot;</span>, <span class="at">main =</span> <span class="st">&quot;refl (apparent): |R(wet)-R(dry)|&quot;</span>)</span></code></pre></div>
+<p><img role="img" aria-label="Heatmaps comparing moisture sensitivity of true BRF and apparent reflectance across wavelength and LAI" src="data:image/png;base64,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" alt="Heatmaps comparing moisture sensitivity of true BRF and apparent reflectance across wavelength and LAI" /></p>
+<p>The two are visually almost indistinguishable for this run’s
+illumination geometry – <code>refl</code> tracks <code>rso</code>
+closely rather than diverging from it, at least under the mostly-direct
+irradiance conditions used here.</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="fu">par</span>(<span class="at">mfrow =</span> <span class="fu">c</span>(<span class="dv">1</span>, <span class="dv">1</span>))</span>
+<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>wlF <span class="ot">&lt;-</span> <span class="dv">640</span><span class="sc">:</span><span class="dv">850</span></span>
+<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a>LoF_of <span class="ot">&lt;-</span> <span class="cf">function</span>(rsoil, LAI) <span class="fu">fill_nan</span>(<span class="fu">run_scope</span>(rsoil, LAI)<span class="sc">$</span>data.rad<span class="sc">$</span>LoF_)</span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a>Lof_dry <span class="ot">&lt;-</span> <span class="fu">sapply</span>(lai_grid, <span class="cf">function</span>(l) <span class="fu">LoF_of</span>(soil_dry<span class="sc">$</span>rsoil.wet, l))</span>
+<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a>Lof_wet <span class="ot">&lt;-</span> <span class="fu">sapply</span>(lai_grid, <span class="cf">function</span>(l) <span class="fu">LoF_of</span>(soil_wet<span class="sc">$</span>rsoil.wet, l))</span>
+<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a>sif_sens <span class="ot">&lt;-</span> <span class="fu">abs</span>(Lof_wet <span class="sc">-</span> Lof_dry)</span>
+<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a><span class="fu">image</span>(wlF, lai_grid, sif_sens, <span class="at">col =</span> <span class="fu">hcl.colors</span>(<span class="dv">50</span>, <span class="st">&quot;Inferno&quot;</span>),</span>
+<span id="cb6-8"><a href="#cb6-8" tabindex="-1"></a>      <span class="at">xlab =</span> <span class="st">&quot;Wavelength (nm)&quot;</span>, <span class="at">ylab =</span> <span class="st">&quot;LAI&quot;</span>, <span class="at">main =</span> <span class="st">&quot;SCOPE: moisture sensitivity of simulated SIF&quot;</span>)</span></code></pre></div>
+<p><img role="img" aria-label="Heatmap of SIF moisture sensitivity across wavelength and LAI" src="data:image/png;base64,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" alt="Heatmap of SIF moisture sensitivity across wavelength and LAI" /></p>
+<p>SIF sensitivity peaks near LAI=1 (not LAI=0, unlike reflectance) and
+stays confined to the classic double-peak shape – a genuinely different
+pattern from the reflectance heatmaps above.</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>r75 <span class="ot">&lt;-</span> <span class="fu">run_scope</span>(soil_dry<span class="sc">$</span>rsoil.wet, <span class="fl">0.5</span>); r80 <span class="ot">&lt;-</span> <span class="fu">run_scope</span>(soil_med<span class="sc">$</span>rsoil.wet, <span class="fl">0.5</span>); r82 <span class="ot">&lt;-</span> <span class="fu">run_scope</span>(soil_wet<span class="sc">$</span>rsoil.wet, <span class="fl">0.5</span>)</span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a><span class="fu">plot</span>(wlF, r75<span class="sc">$</span>data.rad<span class="sc">$</span>LoF_, <span class="at">type =</span> <span class="st">&quot;l&quot;</span>, <span class="at">lwd =</span> <span class="dv">2</span>, <span class="at">col =</span> <span class="st">&quot;peru&quot;</span>,</span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>     <span class="at">xlab =</span> <span class="st">&quot;Wavelength (nm)&quot;</span>, <span class="at">ylab =</span> <span class="st">&quot;TOC fluorescence radiance, LoF&quot;</span>,</span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a>     <span class="at">main =</span> <span class="st">&quot;STEMMUS -&gt; MARMIT -&gt; SCOPE: simulated SIF spectrum, LAI=0.5&quot;</span>)</span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a><span class="fu">lines</span>(wlF, r80<span class="sc">$</span>data.rad<span class="sc">$</span>LoF_, <span class="at">lwd =</span> <span class="dv">2</span>, <span class="at">col =</span> <span class="st">&quot;darkorange&quot;</span>)</span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="fu">lines</span>(wlF, r82<span class="sc">$</span>data.rad<span class="sc">$</span>LoF_, <span class="at">lwd =</span> <span class="dv">2</span>, <span class="at">col =</span> <span class="st">&quot;steelblue&quot;</span>)</span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a><span class="fu">legend</span>(<span class="st">&quot;topright&quot;</span>, <span class="fu">c</span>(<span class="st">&quot;dry, hour 75&quot;</span>, <span class="st">&quot;medium, hour 80&quot;</span>, <span class="st">&quot;wet, hour 82&quot;</span>),</span>
+<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a>       <span class="at">col =</span> <span class="fu">c</span>(<span class="st">&quot;peru&quot;</span>, <span class="st">&quot;darkorange&quot;</span>, <span class="st">&quot;steelblue&quot;</span>), <span class="at">lwd =</span> <span class="dv">2</span>)</span></code></pre></div>
+<p><img role="img" aria-label="Simulated TOC SIF spectrum at three points around the rain event, LAI=0.5" src="data:image/png;base64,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" alt="Simulated TOC SIF spectrum at three points around the rain event, LAI=0.5" /></p>
+<p>The classic double-peak (685nm/740nm) SIF shape, visibly but only
+slightly shifted by the same rain event that moved reflectance
+substantially in t07.</p>
+</div>
+<div id="step-5-reflectance-sif-and-gpp-three-different-sensitivities" class="section level2">
+<h2>Step 5: reflectance, SIF, and GPP – three different
+sensitivities</h2>
+<p><code>get.SCOPE()</code>’s energy balance already computes
+canopy-integrated net assimilation (<code>data.fluxes$Actot</code>, GPP)
+alongside reflectance and SIF – no new coupling needed, just reading a
+field that was already there. Comparing all three against LAI:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>n870_of <span class="ot">&lt;-</span> <span class="cf">function</span>(rsot) {</span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>  df <span class="ot">&lt;-</span> <span class="fu">as.data.frame</span>(<span class="fu">t</span>(rsot)); <span class="fu">colnames</span>(df) <span class="ot">&lt;-</span> <span class="fu">paste0</span>(<span class="st">&quot;R.&quot;</span>, wl)</span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>  <span class="fu">suppressMessages</span>(<span class="fu">getIndices</span>(df, <span class="at">spectral.domain =</span> <span class="st">&quot;SWIR&quot;</span>))<span class="sc">$</span>N870</span>
+<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a>}</span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a>lai_fine <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="fl">0.3</span>, <span class="fl">0.5</span>, <span class="dv">1</span>, <span class="fl">1.5</span>, <span class="dv">2</span>, <span class="dv">3</span>, <span class="dv">4</span>, <span class="dv">5</span>)</span>
+<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a><span class="fu">invisible</span>(<span class="fu">capture.output</span>(</span>
+<span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a>  n870_moisture <span class="ot">&lt;-</span> <span class="fu">sapply</span>(lai_fine, <span class="cf">function</span>(l) <span class="fu">abs</span>(<span class="fu">n870_of</span>(<span class="fu">rso_of</span>(soil_wet<span class="sc">$</span>rsoil.wet, l)) <span class="sc">-</span> <span class="fu">n870_of</span>(<span class="fu">rso_of</span>(soil_dry<span class="sc">$</span>rsoil.wet, l))))</span>
+<span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a>))</span>
+<span id="cb8-9"><a href="#cb8-9" tabindex="-1"></a>f740_dry <span class="ot">&lt;-</span> <span class="fu">sapply</span>(lai_fine, <span class="cf">function</span>(l) <span class="fu">run_scope</span>(soil_dry<span class="sc">$</span>rsoil.wet, l)<span class="sc">$</span>data.rad<span class="sc">$</span>F740)</span>
+<span id="cb8-10"><a href="#cb8-10" tabindex="-1"></a>f740_wet <span class="ot">&lt;-</span> <span class="fu">sapply</span>(lai_fine, <span class="cf">function</span>(l) <span class="fu">run_scope</span>(soil_wet<span class="sc">$</span>rsoil.wet, l)<span class="sc">$</span>data.rad<span class="sc">$</span>F740)</span>
+<span id="cb8-11"><a href="#cb8-11" tabindex="-1"></a>f740_rel <span class="ot">&lt;-</span> <span class="fu">abs</span>(f740_wet <span class="sc">-</span> f740_dry) <span class="sc">/</span> ((f740_wet <span class="sc">+</span> f740_dry) <span class="sc">/</span> <span class="dv">2</span>) <span class="sc">*</span> <span class="dv">100</span></span>
+<span id="cb8-12"><a href="#cb8-12" tabindex="-1"></a>gpp_dry <span class="ot">&lt;-</span> <span class="fu">sapply</span>(lai_fine, <span class="cf">function</span>(l) <span class="fu">run_scope</span>(soil_dry<span class="sc">$</span>rsoil.wet, l)<span class="sc">$</span>data.fluxes<span class="sc">$</span>Actot)</span>
+<span id="cb8-13"><a href="#cb8-13" tabindex="-1"></a>gpp_wet <span class="ot">&lt;-</span> <span class="fu">sapply</span>(lai_fine, <span class="cf">function</span>(l) <span class="fu">run_scope</span>(soil_wet<span class="sc">$</span>rsoil.wet, l)<span class="sc">$</span>data.fluxes<span class="sc">$</span>Actot)</span>
+<span id="cb8-14"><a href="#cb8-14" tabindex="-1"></a>gpp_rel <span class="ot">&lt;-</span> <span class="fu">abs</span>(gpp_wet <span class="sc">-</span> gpp_dry) <span class="sc">/</span> ((gpp_wet <span class="sc">+</span> gpp_dry) <span class="sc">/</span> <span class="dv">2</span>) <span class="sc">*</span> <span class="dv">100</span></span>
+<span id="cb8-15"><a href="#cb8-15" tabindex="-1"></a></span>
+<span id="cb8-16"><a href="#cb8-16" tabindex="-1"></a><span class="fu">par</span>(<span class="at">mar =</span> <span class="fu">c</span>(<span class="dv">5</span>, <span class="dv">4</span>, <span class="dv">4</span>, <span class="dv">4</span>) <span class="sc">+</span> <span class="fl">0.3</span>)</span>
+<span id="cb8-17"><a href="#cb8-17" tabindex="-1"></a><span class="fu">plot</span>(lai_fine, n870_moisture, <span class="at">type =</span> <span class="st">&quot;b&quot;</span>, <span class="at">pch =</span> <span class="dv">15</span>, <span class="at">lwd =</span> <span class="dv">2</span>, <span class="at">col =</span> <span class="st">&quot;steelblue&quot;</span>,</span>
+<span id="cb8-18"><a href="#cb8-18" tabindex="-1"></a>     <span class="at">xlab =</span> <span class="st">&quot;LAI&quot;</span>, <span class="at">ylab =</span> <span class="st">&quot;N870 spread (reflectance)&quot;</span>, <span class="at">main =</span> <span class="st">&quot;Reflectance vs. SIF vs. GPP sensitivity to the same rain event&quot;</span>)</span>
+<span id="cb8-19"><a href="#cb8-19" tabindex="-1"></a><span class="fu">par</span>(<span class="at">new =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb8-20"><a href="#cb8-20" tabindex="-1"></a><span class="fu">plot</span>(lai_fine, f740_rel, <span class="at">type =</span> <span class="st">&quot;b&quot;</span>, <span class="at">pch =</span> <span class="dv">19</span>, <span class="at">lwd =</span> <span class="dv">2</span>, <span class="at">col =</span> <span class="st">&quot;firebrick&quot;</span>, <span class="at">axes =</span> <span class="cn">FALSE</span>, <span class="at">xlab =</span> <span class="st">&quot;&quot;</span>, <span class="at">ylab =</span> <span class="st">&quot;&quot;</span>, <span class="at">ylim =</span> <span class="fu">c</span>(<span class="dv">0</span>, <span class="fu">max</span>(f740_rel, gpp_rel)))</span>
+<span id="cb8-21"><a href="#cb8-21" tabindex="-1"></a><span class="fu">lines</span>(lai_fine, gpp_rel, <span class="at">type =</span> <span class="st">&quot;b&quot;</span>, <span class="at">pch =</span> <span class="dv">17</span>, <span class="at">lwd =</span> <span class="dv">2</span>, <span class="at">col =</span> <span class="st">&quot;seagreen&quot;</span>)</span>
+<span id="cb8-22"><a href="#cb8-22" tabindex="-1"></a><span class="fu">axis</span>(<span class="dv">4</span>); <span class="fu">mtext</span>(<span class="st">&quot;relative change (%): F740 (red) / GPP (green)&quot;</span>, <span class="at">side =</span> <span class="dv">4</span>, <span class="at">line =</span> <span class="dv">2</span>)</span>
+<span id="cb8-23"><a href="#cb8-23" tabindex="-1"></a><span class="fu">legend</span>(<span class="st">&quot;topright&quot;</span>, <span class="fu">c</span>(<span class="st">&quot;reflectance N870 (abs)&quot;</span>, <span class="st">&quot;SIF F740 (rel %)&quot;</span>, <span class="st">&quot;GPP Actot (rel %)&quot;</span>),</span>
+<span id="cb8-24"><a href="#cb8-24" tabindex="-1"></a>       <span class="at">col =</span> <span class="fu">c</span>(<span class="st">&quot;steelblue&quot;</span>, <span class="st">&quot;firebrick&quot;</span>, <span class="st">&quot;seagreen&quot;</span>), <span class="at">pch =</span> <span class="fu">c</span>(<span class="dv">15</span>, <span class="dv">19</span>, <span class="dv">17</span>), <span class="at">lwd =</span> <span class="dv">2</span>, <span class="at">cex =</span> <span class="fl">0.8</span>)</span></code></pre></div>
+<p><img role="img" aria-label="N870 spread, F740 relative change, and GPP relative change vs LAI, three-way comparison" src="data:image/png;base64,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" alt="N870 spread, F740 relative change, and GPP relative change vs LAI, three-way comparison" /></p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;GPP (Actot, dry):&quot;</span>, <span class="fu">round</span>(gpp_dry, <span class="dv">3</span>), <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a><span class="co">#&gt; GPP (Actot, dry): 2.981 4.74 8.941 12.711 15.833 19.912 21.864 22.633</span></span>
+<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;GPP relative change (%):&quot;</span>, <span class="fu">round</span>(gpp_rel, <span class="dv">3</span>), <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a><span class="co">#&gt; GPP relative change (%): 0.083 0.083 0.114 0.177 0.242 0.261 0.197 0.132</span></span></code></pre></div>
+<p><strong>GPP is even less sensitive to this rain event than SIF
+is</strong> – under 0.3% relative change at every LAI tested, an order
+of magnitude smaller than the reflectance-based swing at the same canopy
+densities. That is the expected, physically consistent result for
+<em>this</em> SCOPE run: photosynthesis here responds to light and leaf
+biochemistry, with soil moisture entering only through the small
+indirect effect of a darker soil on absorbed radiation via multiple
+scattering – there is no direct soil-water-stress term acting on
+<code>Vcmax</code> in this setup (SCOPE’s own <code>stressfactor</code>
+LUT input is held at its fixed default throughout this tutorial). Wiring
+a <em>real</em>, STEMMUS-moisture-driven value into that input – so a
+genuine drought actually throttles <code>Vcmax</code>/GPP/SIF, not just
+soil reflectance – is exactly what the companion
+<code>STEMMUS-SCOPE-R</code> package adds; see its own tutorial for that
+extension.</p>
+<p><strong>For remote sensing</strong>: this is the honest baseline for
+anyone using SIF (FLEX, TROPOMI, OCO-2/3) as a GPP proxy – in
+<em>this</em> simulation, without a real water-stress mechanism, SIF and
+GPP both stay almost flat under a real soil-moisture event, so the
+SIF-GPP relationship looks deceptively stable. t11 shows what happens to
+that same relationship once water stress is switched on.</p>
+</div>
+<div id="interpretation" class="section level2">
+<h2>Interpretation</h2>
+<p>Following the chain through SCOPE answers the question posed at the
+top of this tutorial directly: the same STEMMUS-simulated rain event
+that moves reflectance substantially barely moves SIF, and moves GPP
+even less. Reflectance is sunlight bouncing directly off soil and
+canopy, so a darker wet soil directly darkens what a sensor sees. SIF
+and photosynthesis originate <em>inside the leaf</em>; the soil enters
+only indirectly, through light bouncing off it and back up through the
+canopy. That asymmetry holds at every LAI tested – <strong>both SIF and
+GPP are comparatively robust to short-term soil-moisture fluctuations
+that reflectance is not</strong>, one real reason SIF (and, even more
+so, GPP) is attractive as a photosynthesis proxy independent of
+soil-background confounds, and a concrete, physically simulated
+demonstration of why.</p>
+</div>
+<div id="try-it-yourself" class="section level2">
+<h2>Try it yourself</h2>
+<ul>
+<li>Compare <code>F685</code> instead of <code>F740</code> – the red SIF
+peak is more reabsorbed by chlorophyll on its way out of the
+leaf/canopy; check whether that changes its sensitivity to soil moisture
+relative to the far-red peak.</li>
+<li>Try the bigger hour 952-964 storm and see whether SIF’s or GPP’s
+relative sensitivity grows proportionally with reflectance’s, or stays
+disproportionately small even for a much bigger soil-moisture
+event.</li>
+<li>Change the illumination geometry (<code>tts</code>, or the
+direct/diffuse split) and re-run Step 4’s
+<code>rso</code>-vs-<code>refl</code> comparison – does
+<code>refl</code> diverge from <code>rso</code> more under a more
+diffuse-dominated sky?</li>
+</ul>
+</div>
+<div id="next" class="section level2">
+<h2>Next</h2>
+<ul>
+<li><strong>STEMMUS-SCOPE-R</strong>: wires a real, STEMMUS-driven
+soil-moisture stress factor into SCOPE’s <code>stressfactor</code> input
+(<code>calc_sfactor()</code>, ported from EcoExtreML/STEMMUS_SCOPE), so
+a real drought actually limits <code>Vcmax</code>/GPP/SIF here – not
+just soil reflectance.</li>
+<li><strong>t10</strong>: adapting all of this to real satellite bands –
+the closing real-world application.</li>
+</ul>
+</div>
+
+
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>

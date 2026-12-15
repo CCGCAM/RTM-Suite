@@ -1,0 +1,387 @@
+---
+title: "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF"
+format:
+  html:
+    toc: true
+---
+
+
+## What you will learn
+
+t07 and t08 asked how a STEMMUS-simulated soil-moisture perturbation
+propagates through pure reflectance models. Solar-induced
+fluorescence (SIF) needs a fundamentally different model, because it
+is not reflected sunlight: it is light re-emitted by chlorophyll
+inside the leaf as a photosynthesis byproduct. This tutorial reuses
+exactly the same STEMMUS -> MARMIT soil-moisture chain, but drives the
+full SCOPE energy-balance + fluorescence pipeline instead of a
+reflectance-only canopy model -- so the same rain event can be
+compared across **three** simulated TOC quantities at once: true
+bidirectional reflectance, apparent reflectance, and SIF.
+
+## The pipeline
+
+```text
+  Rainfall / forcing
+        |
+        v
+  STEMMUS            Theta_soil(t, z)
+        |
+        v
+  MARMIT             Rsoil(lambda, theta)
+        |
+        v
+  SCOPE               R_so(lambda, LAI, theta)   [true BRF]
+  (ebal + rtmo + rtmf) refl(lambda, LAI, theta)   [apparent reflectance]
+                       LoF(lambda, LAI, theta)    [SIF radiance]
+        |
+        v
+  Spectral            d R_so/refl / d theta   vs.   d LoF / d theta
+  sensitivity
+        |
+        v
+  Sensor bands /      N870 (reflectance)  vs.  F740 (SIF)
+  indices
+```
+
+## Why SCOPE, not foursail2/INFORM
+
+`foursail2` (t07) and `inform` (t08) are pure reflectance models
+with no fluorescence source term at all -- there is nothing in either
+model that could produce a SIF spectrum, regardless of leaf model
+choice. Only the full SCOPE pipeline (`ebal` for the leaf/canopy
+energy balance and photosynthesis, then `rtmf` for the fluorescence
+radiative transfer) actually simulates the light chlorophyll
+re-emits. `get_scope()` accepts `rsoil` directly, so STEMMUS/
+MARMIT's spectrum drops straight into the same three-model chain used
+throughout this tutorial series.
+
+## Functions used in this tutorial
+
+| Function | Package | What it does |
+|---|---|---|
+| `get_stemmus()`, `get_marmit_rsoil()` | stemmus, toolsrtm | As in t07/t08. |
+| `get_scope()` | scopeinpython | Full SCOPE simulation for one LUT row; accepts `rsoil` directly (400-2400nm, 2001 points). |
+| `result.rtmo.rso` | scopeinpython | TOC bidirectional reflectance factor -- the "true" canopy BRF, comparable to t07/t08's `rsot`. |
+| `result.rtmo.refl` | scopeinpython | TOC **apparent** reflectance -- what a sensor actually sees under the run's specific illumination geometry (direct/diffuse mix), SCOPE's own distinct output from `rso`. |
+| `result.rtmf.LoF_` / `.F685` / `.F740` | scopeinpython | Full TOC fluorescence radiance spectrum (`wlF`, 640-850nm) and its two classic peak values. |
+
+## Step 1-2: soil-water state and soil optics (same as t07/t08)
+
+Reusing t07's Step 1-2 states directly: dry (hour 75, Se=0.23),
+medium (hour 80, Se=0.27), wet (hour 82, Se=0.38), all on the same
+loam soil (Bablet_2016 ID 1). See t07's figures for the full
+derivation -- this tutorial starts from those same soil spectra.
+
+```python
+import csv
+import numpy as np
+from stemmus import get_stemmus, Constants
+from toolsrtm.marmit import get_marmit_rsoil
+from scopeinpython import ScopeOptions, get_scope
+from scopeinpython.spectral import get_spectra_scope
+
+wl = np.arange(400, 2401)
+wlF = get_spectra_scope().wlF   # 640-850nm, SIF grid
+
+# A real SCOPE example LUT row, bundled with SCOPEinR (used by both language ports)
+with open("../../../SCOPEinR/inst/input/LUT_input.csv", newline="") as f:
+    lut = next(csv.DictReader(f))
+
+res = get_stemmus(max_KT=90)
+co = Constants()
+Theta_r = co["ResidualMC"][0]; Theta_s = co["SaturatedMC"][0]
+Se = (res["Sim_Theta"][:, 0] - Theta_r) / (Theta_s - Theta_r)
+
+h_dry, h_med, h_wet = 75, 80, 82
+soil_dry = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl)
+soil_med = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_med - 1]), wl_out=wl)
+soil_wet = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_wet - 1]), wl_out=wl)
+```
+
+## Step 3: STEMMUS -> MARMIT -> SCOPE
+
+```python
+def fill_nan(a):
+    # SCOPE's own solar irradiance spectrum is ~0 in narrow atmospheric
+    # water-vapour bands (~1355-1410nm, ~1820-1940nm), so R_so/refl are
+    # genuinely undefined (0/0) there -- gap-filled by linear
+    # interpolation for display, not a bug.
+    a = a.copy()
+    nans = np.isnan(a)
+    if nans.any():
+        a[nans] = np.interp(np.flatnonzero(nans), np.flatnonzero(~nans), a[~nans])
+    return a
+
+def run(rsoil, LAI):
+    # rsoil here is STEMMUS+MARMIT's own simulated soil spectrum
+    # (soil_dry.rsoil_wet / soil_wet.rsoil_wet from Step 1-2 above),
+    # not SCOPE's own default/BSM soil -- this is the actual coupling point.
+    lut2 = dict(lut); lut2["LAI"] = str(LAI)
+    return get_scope(lut2, options=ScopeOptions(), rsoil=rsoil)
+
+def rso_of(rsoil, LAI):
+    return fill_nan(run(rsoil, LAI).rtmo.rso[:2001])
+
+def refl_of(rsoil, LAI):
+    return fill_nan(run(rsoil, LAI).rtmo.refl[:2001])
+
+lai_grid = np.array([0.5, 1, 2, 3, 5])
+```
+
+## Step 4: full-spectrum sensitivity -- reflectance, apparent reflectance, SIF
+
+Two questions, side by side: does `refl` (apparent reflectance)
+behave differently from `rso` (true BRF) under the same
+STEMMUS-driven moisture change? And how does SIF's sensitivity
+heatmap compare to either?
+
+```python
+rso_dry = np.array([rso_of(soil_dry.rsoil_wet, l) for l in lai_grid])
+rso_wet = np.array([rso_of(soil_wet.rsoil_wet, l) for l in lai_grid])
+refl_dry = np.array([refl_of(soil_dry.rsoil_wet, l) for l in lai_grid])
+refl_wet = np.array([refl_of(soil_wet.rsoil_wet, l) for l in lai_grid])
+moisture_sens_rso = np.abs(rso_wet - rso_dry)
+moisture_sens_refl = np.abs(refl_wet - refl_dry)
+
+import matplotlib.pyplot as plt
+vmax = max(moisture_sens_rso.max(), moisture_sens_refl.max())
+fig, axes = plt.subplots(1, 2, figsize=(13, 4.5), sharey=True)
+extent = [wl.min(), wl.max(), lai_grid.min(), lai_grid.max()]
+axes[0].imshow(moisture_sens_rso, aspect="auto", origin="lower", extent=extent, cmap="viridis", vmax=vmax)
+axes[0].set_title("R_so (BRF): |R(wet)-R(dry)|")
+im1 = axes[1].imshow(moisture_sens_refl, aspect="auto", origin="lower", extent=extent, cmap="viridis", vmax=vmax)
+axes[1].set_title("refl (apparent reflectance): |R(wet)-R(dry)|")
+fig.colorbar(im1, ax=axes, label="|delta reflectance|", shrink=0.85)
+plt.suptitle("SCOPE: moisture sensitivity, true BRF (R_so) vs. apparent reflectance (refl)")
+```
+
+![Real output: the two are visually almost indistinguishable for this run's illumination geometry -- ``refl`` tracks ``rso`` closely rather than diverging from it, at least under the mostly-direct irradiance conditions used here.](_figures/t09_reflectance_vs_apparent_moisture_heatmap.png){fig-alt="Heatmaps comparing moisture sensitivity of true BRF and apparent reflectance across wavelength and LAI, real output"}
+
+```python
+Lof_dry = np.array([fill_nan(run(soil_dry.rsoil_wet, l).rtmf.LoF_) for l in lai_grid])
+Lof_wet = np.array([fill_nan(run(soil_wet.rsoil_wet, l).rtmf.LoF_) for l in lai_grid])
+sif_sens = np.abs(Lof_wet - Lof_dry)
+
+plt.figure(figsize=(8, 4.5))
+extent2 = [wlF.min(), wlF.max(), lai_grid.min(), lai_grid.max()]
+im = plt.imshow(sif_sens, aspect="auto", origin="lower", extent=extent2, cmap="magma")
+plt.colorbar(im, label="|delta SIF radiance|")
+plt.xlabel("Wavelength (nm)"); plt.ylabel("LAI")
+plt.title("SCOPE: moisture sensitivity of simulated SIF, wavelength x LAI")
+```
+
+![Real output: SIF sensitivity peaks near LAI=1 (not LAI=0, unlike reflectance) and stays confined to the classic double-peak shape --a genuinely different pattern from the reflectance heatmaps above.](_figures/t09_sif_sensitivity_heatmap.png){fig-alt="Heatmap of SIF moisture sensitivity across wavelength and LAI, real output"}
+
+```python
+r75, r80, r82 = run(soil_dry.rsoil_wet, 0.5), run(soil_med.rsoil_wet, 0.5), run(soil_wet.rsoil_wet, 0.5)
+plt.figure(figsize=(8, 5))
+plt.plot(wlF, r75.rtmf.LoF_, color="peru", lw=2, label=f"dry, hour {h_dry}")
+plt.plot(wlF, r80.rtmf.LoF_, color="darkorange", lw=2, label=f"medium, hour {h_med}")
+plt.plot(wlF, r82.rtmf.LoF_, color="steelblue", lw=2, label=f"wet, hour {h_wet}")
+plt.xlabel("Wavelength (nm)"); plt.ylabel("TOC fluorescence radiance, LoF (mW m-2 um-1 sr-1)")
+plt.title("STEMMUS -> MARMIT -> SCOPE: simulated SIF spectrum, LAI=0.5")
+plt.legend()
+```
+
+![Real output: the classic double-peak (685nm/740nm) SIF shape, visibly but only slightly shifted by the same rain event that moved reflectance substantially in t07.](_figures/t09_sif_spectrum.png){fig-alt="Simulated TOC SIF spectrum at three points around the rain event, LAI=0.5, real output"}
+
+## Step 5: from full-spectrum sensitivity to sensor observables
+
+```python
+from toolsrtm.indices import get_indices
+
+def n870_of(rsot):
+    return float(get_indices(wl, rsot, spectral_domain="SWIR")["N870"][0])
+
+lai_fine = np.array([0.3, 0.5, 1, 1.5, 2, 3, 4, 5])
+n870_moisture = np.array([abs(n870_of(rso_of(soil_wet.rsoil_wet, l)) - n870_of(rso_of(soil_dry.rsoil_wet, l))) for l in lai_fine])
+f740_dry = np.array([run(soil_dry.rsoil_wet, l).rtmf.F740 for l in lai_fine])
+f740_wet = np.array([run(soil_wet.rsoil_wet, l).rtmf.F740 for l in lai_fine])
+f740_rel = np.abs(f740_wet - f740_dry) / ((f740_wet + f740_dry) / 2) * 100
+
+fig, ax1 = plt.subplots(figsize=(8, 5))
+ax1.plot(lai_fine, n870_moisture, "s-", lw=2, color="steelblue", label="reflectance: N870 spread (abs)")
+ax1.set_xlabel("LAI"); ax1.set_ylabel("N870 spread (reflectance)", color="steelblue")
+ax2 = ax1.twinx()
+ax2.plot(lai_fine, f740_rel, "o-", lw=2, color="firebrick", label="SIF: F740 relative change (%)")
+ax2.set_ylabel("F740 relative change (%)", color="firebrick")
+plt.title("From full-spectrum sensitivity to sensor observables: reflectance vs. SIF")
+```
+
+![Real output: both decay with LAI, but F740's relative change (right axis, red) starts far smaller (3.1% at LAI=0.3) than a reflectance-based swing at the same sparse canopy, and falls to well under 1% by LAI=3-4 -- SIF is comparatively insulated from this soil-moisture event at every LAI tested, not just at high LAI.](_figures/t09_lai_saturation.png){fig-alt="N870 spread and F740 relative change vs LAI, dual-axis comparison, real output"}
+
+```text
+LAI:               0.3    0.5    1      1.5    2      3      4      5
+N870 spread:       0.070  0.069  0.059  0.045  0.031  0.013  0.004  0.001
+F740 relative (%): 3.11   2.85   2.23   1.69   1.30   0.76   0.39   0.19
+```
+
+## Step 6: reflectance, SIF, and GPP -- three different sensitivities
+
+`get_scope()`'s energy balance already computes canopy-integrated
+net assimilation (`result.ebal.Actot`, GPP) alongside reflectance
+and SIF -- no new coupling needed, just reading a field that was
+already there.
+
+```python
+gpp_dry = np.array([run(soil_dry.rsoil_wet, l).ebal.Actot for l in lai_fine])
+gpp_wet = np.array([run(soil_wet.rsoil_wet, l).ebal.Actot for l in lai_fine])
+gpp_rel = np.abs(gpp_wet - gpp_dry) / ((gpp_wet + gpp_dry) / 2) * 100
+
+fig, ax1 = plt.subplots(figsize=(8, 5))
+ax1.plot(lai_fine, n870_moisture, "s-", lw=2, color="steelblue", label="reflectance N870 (abs)")
+ax1.set_xlabel("LAI"); ax1.set_ylabel("N870 spread (reflectance)", color="steelblue")
+ax2 = ax1.twinx()
+ax2.plot(lai_fine, f740_rel, "o-", lw=2, color="firebrick", label="SIF F740 (rel %)")
+ax2.plot(lai_fine, gpp_rel, "^-", lw=2, color="seagreen", label="GPP Actot (rel %)")
+ax2.set_ylabel("relative change (%): F740 (red) / GPP (green)")
+plt.title("Reflectance vs. SIF vs. GPP sensitivity to the same rain event")
+```
+
+![Real output: GPP (green) is even less sensitive than SIF (red) at every LAI tested.](_figures/t09_lai_saturation.png){fig-alt="N870 spread, F740 relative change, and GPP relative change vs LAI, three-way comparison, real output"}
+
+```text
+GPP (Actot, dry): 2.977  4.740  8.941  12.710  15.833  19.911  21.864  22.633
+GPP relative change (%): 0.078  0.083  0.114  0.177  0.242  0.261  0.197  0.132
+```
+
+**GPP is even less sensitive to this rain event than SIF is** -- under
+0.3% relative change at every LAI tested, an order of magnitude
+smaller than the reflectance-based swing at the same canopy densities.
+That is the expected, physically consistent result for *this* SCOPE
+run: photosynthesis here responds to light and leaf biochemistry, with
+soil moisture entering only through the small indirect effect of a
+darker soil on absorbed radiation via multiple scattering -- there is
+no direct soil-water-stress term acting on `Vcmax` in this setup
+(SCOPE's own `stressfactor` LUT input is held at its fixed default
+throughout this tutorial). Wiring a *real*, STEMMUS-moisture-driven
+value into that input -- so a genuine drought actually throttles
+`Vcmax`/GPP/SIF, not just soil reflectance -- is exactly what the
+companion `STEMMUS-SCOPE-Python` package adds; see its own tutorial
+for that extension.
+
+**For remote sensing**: this is the honest baseline for anyone using
+SIF (FLEX, TROPOMI, OCO-2/3) as a GPP proxy -- in *this* simulation,
+without a real water-stress mechanism, SIF and GPP both stay almost
+flat under a real soil-moisture event, so the SIF-GPP relationship
+looks deceptively stable. t11 shows what happens to that same
+relationship once water stress is switched on.
+
+## Step 7: full-spectrum parameter sweeps
+
+The same three sweeps as t07/t08's Step 6 -- MARMIT `eps`, STEMMUS
+`Ks`, and LAI -- but now showing reflectance (`rso`) and SIF
+(`LoF`) side by side for every sweep, so the *difference in
+sensitivity* is visible directly in the raw curves, not just in a
+summary number.
+
+```python
+cmap = plt.cm.viridis
+eps_grid = np.linspace(0.1, 0.9, 6)
+fig, axes = plt.subplots(1, 2, figsize=(13, 5), sharey=True)
+for i, eps in enumerate(eps_grid):
+    soil = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(eps), wl_out=wl)
+    r = run(soil.rsoil_wet, 1)
+    axes[0].plot(wl, fill_nan(r.rtmo.rso[:2001]), lw=1.6, color=cmap(i / (len(eps_grid) - 1)), label=f"eps={eps:.2f}")
+    axes[1].plot(wlF, fill_nan(r.rtmf.LoF_), lw=1.6, color=cmap(i / (len(eps_grid) - 1)), label=f"eps={eps:.2f}")
+axes[0].set_title("R_so (BRF)"); axes[1].set_title("SIF (LoF)")
+plt.suptitle("Sweeping MARMIT eps (0.1-0.9) through full SCOPE: reflectance vs. SIF (LAI=1)")
+```
+
+![Real output: the reflectance panel (left) fans out visibly across the whole spectrum as ``eps`` sweeps; the SIF panel (right), same colour scale per curve, barely moves.](_figures/t09_sweep_marmit_eps.png){fig-alt="Reflectance and SIF curves for a sweep of MARMIT eps, side by side, colour-graded, real output"}
+
+```python
+ks_daily = np.array([2, 10.5, 30, 68, 150])
+ks_vals = ks_daily / (3600 * 24)
+se_ks = []
+for k in ks_vals:
+    r_ks = get_stemmus(Ks=float(k), max_KT=90)
+    se_ks.append(float((r_ks["Sim_Theta"][74, 0] - Theta_r) / (Theta_s - Theta_r)))
+
+fig, axes = plt.subplots(1, 2, figsize=(13, 5), sharey=True)
+for i, (k, se) in enumerate(zip(ks_daily, se_ks)):
+    soil = get_marmit_rsoil(soil_id=1, L=0.05, eps=se, wl_out=wl)
+    r = run(soil.rsoil_wet, 1)
+    axes[0].plot(wl, fill_nan(r.rtmo.rso[:2001]), lw=1.6, color=cmap(i / (len(ks_daily) - 1)), label=f"Ks={k} cm/day")
+    axes[1].plot(wlF, fill_nan(r.rtmf.LoF_), lw=1.6, color=cmap(i / (len(ks_daily) - 1)), label=f"Ks={k} cm/day")
+plt.suptitle("Sweeping STEMMUS Ks through MARMIT+SCOPE: reflectance vs. SIF (hour 75, LAI=1)")
+```
+
+![Real output: a *STEMMUS soil-hydraulic parameter*, not a moisture state directly, produces the same asymmetry -- large reflectance fan-out, small SIF fan-out.](_figures/t09_sweep_stemmus_ks.png){fig-alt="Reflectance and SIF curves for a sweep of STEMMUS Ks, side by side, colour-graded, real output"}
+
+```python
+lai_sweep = np.array([0.2, 0.5, 1, 2, 3, 5])
+cmap2 = plt.cm.YlOrRd
+fig, axes = plt.subplots(1, 2, figsize=(13, 5), sharey=True)
+for i, lai in enumerate(lai_sweep):
+    r = run(soil_dry.rsoil_wet, lai)
+    axes[0].plot(wl, fill_nan(r.rtmo.rso[:2001]), lw=1.6, color=cmap2(0.2 + 0.75 * i / (len(lai_sweep) - 1)), label=f"LAI={lai}")
+    axes[1].plot(wlF, fill_nan(r.rtmf.LoF_), lw=1.6, color=cmap2(0.2 + 0.75 * i / (len(lai_sweep) - 1)), label=f"LAI={lai}")
+plt.suptitle("Sweeping LAI through MARMIT+SCOPE in this configuration: reflectance vs. SIF (hour 75)")
+```
+
+![Real output: reflectance's NIR plateau rises and visible/SWIR region compresses as LAI grows (as in t07); SIF's double peak *grows* with LAI instead (more absorbing leaf area emitting fluorescence, F740 rises from 0.46 at LAI=0.3 to 1.96 at LAI=5) and saturates at high LAI rather than shrinking -- the opposite direction from reflectance's soil-masking story, worth noticing on its own.](_figures/t09_sweep_lai_curves.png){fig-alt="Reflectance and SIF curves for an LAI sweep, side by side, colour-graded, real output"}
+
+## Interpretation
+
+Following the chain through SCOPE instead of a reflectance-only
+model answers the question posed at the top of this tutorial
+directly: **the same STEMMUS-simulated rain event that moves
+reflectance substantially barely moves SIF**, and that gap is not a
+smaller version of the same effect -- it is a *different mechanism*.
+Reflectance is sunlight bouncing directly off soil and canopy, so a
+darker wet soil directly darkens what a sensor sees. SIF is emitted
+by chlorophyll *inside the leaf*, driven by absorbed light and
+photosynthesis; the soil only enters indirectly, through the small
+fraction of canopy-leaving radiance that involves light bouncing off
+the soil and back up through the canopy before reaching the sensor.
+That asymmetry holds at every LAI tested (Step 5), for a soil-moisture
+parameter change in either its direct form (`eps`) or its STEMMUS
+hydraulic-parameter form (`Ks`, Step 6) -- **SIF is comparatively
+robust to short-term soil-moisture fluctuations that reflectance is
+not**, one real reason SIF is attractive as a photosynthesis proxy
+independent of soil-background confounds, and a concrete, physically
+simulated demonstration of why, rather than a citation to that effect.
+
+The reflectance-vs-apparent-reflectance comparison (Step 4) is a
+smaller, more technical finding: under this run's illumination
+geometry, SCOPE's `refl` tracks `rso` closely rather than
+diverging -- the two are not the same quantity conceptually, but they
+are not necessarily far apart numerically for every simulation.
+
+## R note
+
+`SCOPEinR::get.SCOPE()` does not currently accept an external
+`rsoil` argument -- it resolves the soil spectrum internally from
+files bundled with the installed package
+(`system.file("input", package="SCOPEinR")`), with no override.
+Extending it to accept an optional `rsoil` parameter (falling back
+to the current file-based behaviour when omitted) would be a small,
+backward-compatible change, but it touches a published function's
+public interface -- a call left to the package maintainer rather than
+made unilaterally here. The R side of this tutorial arc therefore
+stops at t08; this SCOPE-based reflectance/apparent-reflectance/SIF
+comparison is Python-only for now.
+
+## Try it yourself
+
+- Compare `F685` instead of `F740` -- the red SIF peak is more
+  reabsorbed by chlorophyll on its way out of the leaf/canopy; check
+  whether that changes its sensitivity to soil moisture relative to
+  the far-red peak.
+- Try the bigger hour 952-964 storm and see whether SIF's relative
+  sensitivity grows proportionally with reflectance's, or stays
+  disproportionately small even for a much bigger soil-moisture event.
+- Change the illumination geometry (`tts`, or the direct/diffuse
+  split) and re-run Step 4's `rso`-vs-`refl` comparison -- does
+  `refl` diverge from `rso` more under a more diffuse-dominated sky?
+
+## Next
+
+- **STEMMUS-SCOPE-Python**: wires a real, STEMMUS-driven soil-moisture
+  stress factor into SCOPE's `stressfactor` input (`calc_sfactor()`,
+  ported from EcoExtreML/STEMMUS_SCOPE), so a real drought actually
+  limits `Vcmax`/GPP/SIF here -- not just soil reflectance.
+- **t10**: adapting all of this to real satellite bands -- the closing
+  real-world application.

@@ -156,7 +156,7 @@ def foursail_inf(
 def _crown_transmittance(inputLUT: dict, rsoil: np.ndarray, rleaf: np.ndarray, tleaf: np.ndarray, tts: float):
     """Shared body of foursail_t_s/foursail_t_o (differ only in which angle
     is passed as ``tts``, and in not calling Compute_BRF at all -- they
-    blend rdot/rsot directly with the LUT's ``skyl`` fraction)."""
+    blend direct/diffuse crown transmittance with the LUT's ``skyl`` fraction)."""
     lai = inputLUT["LAI"]
     hotspot = 0.0
     LIDFa, TypeLidf = inputLUT["LIDFa"], inputLUT["TypeLidf"]
@@ -168,7 +168,7 @@ def _crown_transmittance(inputLUT: dict, rsoil: np.ndarray, rleaf: np.ndarray, t
 
     PARdifo = skyl
     PARdiro = 1 - skyl
-    return (sail.rdot * PARdiro + sail.rsot * PARdifo) / (PARdiro + PARdifo)
+    return (sail.TSD * PARdiro + sail.TDD * PARdifo) / (PARdiro + PARdifo)
 
 
 def foursail_t_s(inputLUT: dict, rsoil: np.ndarray, rleaf: np.ndarray, tleaf: np.ndarray) -> np.ndarray:

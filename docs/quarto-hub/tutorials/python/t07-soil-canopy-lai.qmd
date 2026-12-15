@@ -1,0 +1,322 @@
+---
+title: "07. From Soil Moisture to Canopy Reflectance: Coupling STEMMUS, MARMIT and fourSAIL"
+format:
+  html:
+    toc: true
+---
+
+
+## What you will learn
+
+The scientific question this tutorial answers:
+
+    **How does a hydrological perturbation simulated by STEMMUS
+    propagate through soil optics and canopy radiative transfer into
+    an observable EO signal -- and at what canopy density does the
+    canopy mask it?**
+
+Concretely:
+
+- How to follow one physical quantity (surface soil-water state)
+  through three coupled models without losing track of it.
+- Where in the spectrum -- and up to what LAI -- a real STEMMUS rain
+  event is actually visible at the top of canopy.
+- How to tell that moisture signal apart from a *different* kind of
+  soil signal (soil type), and where one dominates the other.
+- Why collapsing a full spectrum to one index (like `N870`) is a
+  last step, not a first one.
+
+## The pipeline
+
+```text
+  Rainfall / forcing
+        |
+        v
+  STEMMUS            Theta_soil(t, z)
+        |
+        v
+  MARMIT             Rsoil(lambda, theta)
+        |
+        v
+  fourSAIL2 +        R_TOC(lambda, LAI, theta)
+  PROSPECT-PRO
+        |
+        v
+  Spectral            d R_TOC / d theta
+  sensitivity          (and d R_TOC / d soil-type)
+        |
+        v
+  Sensor bands /      N870, Sentinel-2 B11/B12, ...
+  indices
+```
+
+Each arrow below is one step, and each step's output is exactly the
+next step's input -- nothing is re-derived or assumed along the way.
+
+## Functions used in this tutorial
+
+| Function | Package | What it does |
+|---|---|---|
+| `get_stemmus()` | stemmus | Step 1: simulate the soil-water state over time. |
+| `get_marmit_rsoil(soil_id=...)` | toolsrtm | Step 2: soil reflectance spectrum for a given real soil at a given moisture (`eps`, from STEMMUS). |
+| `foursail2(leaf_model="PROSPECT-PRO")` | toolsrtm | Step 3: TOC reflectance for a given soil spectrum and LAI. |
+| `get_indices()` | toolsrtm | Step 5: `N870` (SWIR moisture index), the one-number distillation used at the very end. |
+
+## Step 1: STEMMUS -- the soil-water state over time
+
+Not two cherry-picked hours: the actual time series through a real
+rain event, so the perturbation itself is visible before anything
+downstream touches it.
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+from stemmus import get_stemmus, Constants
+
+res = get_stemmus(max_KT=90)
+co = Constants()
+Theta_r = co["ResidualMC"][0]; Theta_s = co["SaturatedMC"][0]
+Se = (res["Sim_Theta"][:, 0] - Theta_r) / (Theta_s - Theta_r)   # surface relative saturation, Se(t)
+wl = np.arange(400, 2501)
+
+window = np.arange(65, 91)
+plt.figure(figsize=(8, 4.5))
+plt.plot(window, Se[window - 1], lw=2, color="steelblue")
+plt.axvspan(80, 82, color="grey", alpha=0.2)
+plt.text(81, Se[window - 1].max() * 0.97, "rain event", ha="center", fontsize=9)
+plt.xlabel("Hour"); plt.ylabel("Surface relative saturation, Se(t)")
+plt.title("STEMMUS: soil-water state through a real rain event")
+```
+
+![Real output. Three points on this curve become "dry", "medium", and "wet" states in Step 2: hour 75 (Se=0.23, before the rain), hour 80 (Se=0.27, rising), and hour 82 (Se=0.38, the peak).](_figures/t07_soil_moisture_timeseries.png){fig-alt="Surface relative saturation over time through a real rain event, with the rain window shaded, real output"}
+
+## Step 2: STEMMUS -> MARMIT -- the soil optical response
+
+The same real soil (Bablet_2016 ID 1, a loam), at the three `Se`
+values just identified, run through MARMIT to get three full
+400-2500nm reflectance spectra: `Rsoil(lambda, theta)`.
+
+```python
+from toolsrtm.marmit import get_marmit_rsoil
+
+h_dry, h_med, h_wet = 75, 80, 82
+soil_dry = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl)
+soil_med = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_med - 1]), wl_out=wl)
+soil_wet = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_wet - 1]), wl_out=wl)
+
+plt.figure(figsize=(8, 5))
+plt.plot(wl, soil_dry.rsoil_wet, lw=2, color="peru", label=f"dry, hour {h_dry} (Se={Se[h_dry-1]:.2f})")
+plt.plot(wl, soil_med.rsoil_wet, lw=2, color="darkorange", label=f"medium, hour {h_med} (Se={Se[h_med-1]:.2f})")
+plt.plot(wl, soil_wet.rsoil_wet, lw=2, color="steelblue", label=f"wet, hour {h_wet} (Se={Se[h_wet-1]:.2f})")
+plt.xlabel("Wavelength (nm)"); plt.ylabel("Soil reflectance (MARMIT)")
+plt.title("STEMMUS-driven soil optical response: Rsoil(lambda, theta)")
+plt.legend()
+```
+
+![Real output. This is where the moisture signal actually lives spectrally, before any canopy gets involved: darkening is visible everywhere, but is sharpest near the 1400/1900nm water-absorption features.](_figures/t07_soil_reflectance_states.png){fig-alt="Soil reflectance spectra for dry, medium, and wet STEMMUS-simulated soil-water states, real output"}
+
+## Step 3: MARMIT -> fourSAIL2 -- from soil spectrum to TOC reflectance
+
+Take exactly these `Rsoil(lambda, theta)` spectra as the canopy
+model's soil background, and run `foursail2(leaf_model="PROSPECT-PRO")`
+across a grid of LAI values with fixed vegetation -- producing
+`R_TOC(lambda, LAI, theta)`.
+
+```python
+from toolsrtm.canopy import foursail2
+
+def make_lut(LAI):
+    return dict(N=1.5, Cab=40, Car=8, Anth=1, Cbrown=0, EWT=0.01, LMA=0.009, alpha=40,
+                LIDFa=-0.35, LIDFb=-0.15, TypeLidf=1, LAI=max(LAI, 1e-3), hspot=0.01, tts=30, tto=0, psi=0,
+                fraction_brown=0.1, diss=0.5, Cv=1.0, Zeta=0.1, Prot=0.001, CBC=0.008)
+
+def rtoc(rsoil, LAI):
+    # rsoil here is STEMMUS+MARMIT's own simulated soil spectrum
+    # (soil_dry.rsoil_wet / soil_wet.rsoil_wet from Step 1-2 above),
+    # not a generic fixed default -- this is the actual coupling point.
+    return foursail2(make_lut(LAI), rsoil, leaf_model="PROSPECT-PRO", spectrum_all=True).rsot
+
+lai_grid = np.array([0, 0.5, 1, 2, 3, 5])
+```
+
+## Step 4: the central figure -- full-spectrum sensitivity, not two curves
+
+Rather than showing only a "dry" and a "wet" spectrum at one LAI, the
+question is answered as a **heatmap of wavelength x LAI**: how big is
+`|R_TOC(wet) - R_TOC(dry)|` everywhere, at every canopy density? A
+second heatmap asks the same question for **soil type** instead of
+moisture (loam vs. clay vs. sand, at fixed moisture) -- a genuinely
+different kind of soil signal. Their ratio then answers the practical
+question directly: *where can moisture be observed without soil-type
+uncertainty dominating?*
+
+```python
+rtoc_dry = np.array([rtoc(soil_dry.rsoil_wet, lai) for lai in lai_grid])   # (LAI, wl)
+rtoc_wet = np.array([rtoc(soil_wet.rsoil_wet, lai) for lai in lai_grid])
+moisture_sens = np.abs(rtoc_wet - rtoc_dry)
+
+soil_clay = get_marmit_rsoil(soil_id=2, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl)
+soil_sand = get_marmit_rsoil(soil_id=17, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl)
+rtoc_clay = np.array([rtoc(soil_clay.rsoil_wet, lai) for lai in lai_grid])
+rtoc_sand = np.array([rtoc(soil_sand.rsoil_wet, lai) for lai in lai_grid])
+soiltype_sens = np.maximum(np.abs(rtoc_clay - rtoc_dry),
+                            np.maximum(np.abs(rtoc_sand - rtoc_dry), np.abs(rtoc_sand - rtoc_clay)))
+
+def heatmap(data, title, cmap):
+    plt.figure(figsize=(9, 4.5))
+    extent = [wl.min(), wl.max(), lai_grid.min(), lai_grid.max()]
+    im = plt.imshow(data, aspect="auto", origin="lower", extent=extent, cmap=cmap,
+                     vmax=max(moisture_sens.max(), soiltype_sens.max()))
+    plt.colorbar(im, label="|delta reflectance|")
+    for b in [490, 560, 665, 842, 1610, 2190]:
+        plt.axvline(b, color="white", lw=0.6, alpha=0.6)
+    plt.xlabel("Wavelength (nm)"); plt.ylabel("LAI"); plt.title(title)
+
+heatmap(moisture_sens, "Moisture sensitivity |R(wet) - R(dry)| across wavelength and LAI", "viridis")
+heatmap(soiltype_sens, "Soil-type sensitivity: max spread across loam/clay/sand, wavelength x LAI", "magma")
+```
+
+![Real output: moisture sensitivity peaks at LAI=0 near the 1400/1900nm water bands and shrinks steadily as LAI rises.](_figures/t07_moisture_sensitivity_heatmap.png){fig-alt="Heatmap of moisture sensitivity across wavelength and LAI, real output"}
+
+![Real output: soil-type sensitivity is both larger everywhere and spread more broadly across the spectrum than the moisture effect above (same color scale on both heatmaps).](_figures/t07_soiltype_sensitivity_heatmap.png){fig-alt="Heatmap of soil-type sensitivity across wavelength and LAI, real output"}
+
+```python
+ratio = moisture_sens / np.maximum(soiltype_sens, 0.002)
+plt.figure(figsize=(9, 4.5))
+im = plt.imshow(np.clip(ratio, 0, 3), aspect="auto", origin="lower", extent=extent,
+                 cmap="RdBu_r", vmin=0, vmax=3)
+plt.colorbar(im, label="moisture sensitivity / soil-type sensitivity")
+for b in [490, 560, 665, 842, 1610, 2190]:
+    plt.axvline(b, color="black", lw=0.6, alpha=0.5)
+plt.xlabel("Wavelength (nm)"); plt.ylabel("LAI")
+plt.title("Where is moisture observable without soil-type ambiguity dominating? (red = ratio>1)")
+```
+
+![Real output: at low LAI, soil type dominates almost everywhere (mostly blue). The ratio only starts closing as LAI rises and both effects shrink together toward the canopy's own reflectance.](_figures/t07_sensitivity_ratio_heatmap.png){fig-alt="Ratio of moisture sensitivity to soil-type sensitivity across wavelength and LAI, real output"}
+
+## Step 5: from full-spectrum sensitivity to a single sensor index
+
+The heatmap is the honest answer; a satellite index is what a real
+sensor actually gives you. Collapsing each `R_TOC(lambda, LAI)` to
+`N870` (a SWIR moisture index) shows the same conclusion in the
+one-number form most remote-sensing workflows actually use.
+
+```python
+from toolsrtm.indices import get_indices
+
+def n870(rsot_row):
+    return float(get_indices(wl, rsot_row, spectral_domain="SWIR")["N870"][0])
+
+lai_fine = np.array([0.1, 0.3, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8])
+moisture_n870 = np.array([abs(n870(rtoc(soil_wet.rsoil_wet, l)) - n870(rtoc(soil_dry.rsoil_wet, l))) for l in lai_fine])
+soiltype_n870 = np.array([
+    max(n870(rtoc(soil_dry.rsoil_wet, l)), n870(rtoc(soil_clay.rsoil_wet, l)), n870(rtoc(soil_sand.rsoil_wet, l))) -
+    min(n870(rtoc(soil_dry.rsoil_wet, l)), n870(rtoc(soil_clay.rsoil_wet, l)), n870(rtoc(soil_sand.rsoil_wet, l)))
+    for l in lai_fine])
+
+plt.figure(figsize=(8, 5))
+plt.plot(lai_fine, soiltype_n870, "o-", lw=2, color="sienna", label="soil-TYPE sensitivity (loam/clay/sand spread)")
+plt.plot(lai_fine, moisture_n870, "s-", lw=2, color="steelblue", label="STEMMUS-MOISTURE sensitivity (dry vs. wet)")
+plt.xlabel("LAI"); plt.ylabel("N870 spread (SWIR moisture index)")
+plt.title("From full-spectrum sensitivity to a single sensor index (N870)")
+plt.legend()
+```
+
+![Real output: both curves decay with LAI, but not at the same rate.](_figures/t07_lai_saturation.png){fig-alt="N870 spread from soil-type differences and from STEMMUS moisture differences, plotted against LAI, real output"}
+
+## Step 6: full-spectrum parameter sweeps
+
+The heatmaps above compare a handful of discrete states (dry/wet,
+loam/clay/sand). It is often more informative to see the whole
+*continuum* -- one curve per parameter value, colour-graded -- the
+same style used for the Cab/EWT/LAI sweeps elsewhere in this suite.
+Three sweeps, holding everything else fixed:
+
+```python
+cmap = plt.cm.viridis
+eps_grid = np.linspace(0.05, 0.95, 8)
+plt.figure(figsize=(8, 5))
+for i, eps in enumerate(eps_grid):
+    soil = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(eps), wl_out=wl)
+    plt.plot(wl, rtoc(soil.rsoil_wet, LAI=1), lw=1.6, color=cmap(i / (len(eps_grid) - 1)), label=f"eps={eps:.2f}")
+plt.xlabel("Wavelength (nm)"); plt.ylabel("TOC reflectance (fourSAIL2, PROSPECT-PRO)")
+plt.title("Sweeping MARMIT eps (0.05-0.95): full-spectrum effect at LAI=1")
+plt.legend(fontsize=7, ncol=2)
+```
+
+![Real output: the soil-moisture continuum darkens the whole spectrum smoothly, not just two discrete states.](_figures/t07_sweep_marmit_eps.png){fig-alt="TOC reflectance curves for a sweep of MARMIT eps (soil-moisture fraction), colour-graded, real output"}
+
+```python
+ks_daily = np.array([2, 5, 10.5, 30, 68, 150])
+ks_vals = ks_daily / (3600 * 24)
+se_ks = []
+for k in ks_vals:
+    r = get_stemmus(Ks=float(k), max_KT=90)
+    co = Constants()
+    se_ks.append(float((r["Sim_Theta"][74, 0] - co["ResidualMC"][0]) / (co["SaturatedMC"][0] - co["ResidualMC"][0])))
+
+plt.figure(figsize=(8, 5))
+for i, (k, se) in enumerate(zip(ks_daily, se_ks)):
+    soil = get_marmit_rsoil(soil_id=1, L=0.05, eps=se, wl_out=wl)
+    plt.plot(wl, rtoc(soil.rsoil_wet, LAI=1), lw=1.6, color=cmap(i / (len(ks_daily) - 1)), label=f"Ks={k} cm/day (Se={se:.2f})")
+plt.xlabel("Wavelength (nm)"); plt.ylabel("TOC reflectance (fourSAIL2, PROSPECT-PRO)")
+plt.title("Sweeping STEMMUS Ks: propagated through MARMIT to TOC reflectance (hour 75, LAI=1)")
+plt.legend(fontsize=7)
+```
+
+![Real output: a *STEMMUS soil-hydraulic parameter* -- not a moisture state directly -- propagating all the way through MARMIT to the TOC spectrum.](_figures/t07_sweep_stemmus_ks.png){fig-alt="TOC reflectance curves for a sweep of STEMMUS Ks (saturated conductivity), propagated through MARMIT, colour-graded, real output"}
+
+```python
+lai_sweep = np.array([0.1, 0.3, 0.5, 1, 1.5, 2, 3, 4, 5, 7])
+cmap2 = plt.cm.YlOrRd
+plt.figure(figsize=(8, 5))
+for i, lai in enumerate(lai_sweep):
+    plt.plot(wl, rtoc(soil_dry.rsoil_wet, lai), lw=1.6, color=cmap2(0.2 + 0.75 * i / (len(lai_sweep) - 1)), label=f"LAI={lai}")
+plt.xlabel("Wavelength (nm)"); plt.ylabel("TOC reflectance (fourSAIL2, PROSPECT-PRO)")
+plt.title("Sweeping LAI (0.1-7) in this STEMMUS+MARMIT configuration (hour 75, loam)")
+plt.legend(fontsize=7, ncol=2)
+```
+
+![Real output: the canopy closes in on the NIR plateau while the soil-driven visible/SWIR variation, clearly visible at low LAI, collapses away at high LAI.](_figures/t07_sweep_lai_curves.png){fig-alt="TOC reflectance curves for an LAI sweep in this exact STEMMUS+MARMIT configuration, colour-graded, real output"}
+
+## Interpretation
+
+```text
+LAI:               0.1    0.3    0.5    1      1.5    2      3      4      5      6      8
+soil-type spread:  0.132  0.121  0.109  0.080  0.058  0.044  0.031  0.024  0.018  0.012  0.005
+moisture spread:   0.071  0.071  0.068  0.058  0.044  0.030  0.012  0.004  0.001  0.0001 0.0001
+```
+
+Following the chain end to end: STEMMUS's rain event raises surface
+`Se` from 0.23 to 0.38; MARMIT turns that into a soil spectrum that
+is visibly darker, especially near 1400/1900nm; fourSAIL2 carries
+that difference to the top of canopy, where it is largest at LAI=0
+and shrinks steadily as LAI rises. The **moisture** signal from this
+one modest event is essentially gone in `N870` by LAI 4-5. The
+**soil-type** signal (a genuinely different soil, not a wetter one)
+is both larger at every LAI and survives much further, to around
+LAI 8. The ratio heatmap makes the practical consequence concrete:
+across most of the spectrum and most realistic canopy densities,
+**not knowing the soil type is a bigger source of ambiguity for an EO
+moisture product than a single rain event's worth of soil-moisture
+change** -- exactly the kind of result that argues for soil maps, not
+just moisture retrieval algorithms, in optical remote sensing of soil
+water.
+
+## Try it yourself
+
+- Repeat Step 1-4 with the hour 952-964 storm (t02's "try it
+  yourself") instead of this small event -- does the moisture ratio
+  map turn red (moisture-dominated) anywhere realistic?
+- Add Sentinel-2 B11/B12 as points on the heatmaps (their band
+  centres are already marked as vertical lines) and read off the
+  ratio at those two bands specifically.
+
+## Next
+
+- **t08**: the same five-step chain with INFORM (forest-canopy
+  structure) and Fluspect leaf optics instead of fourSAIL2/PROSPECT-PRO.
+- **t09**: the same idea through the full SCOPE pipeline, adding
+  apparent reflectance and SIF to the comparison.
+- **t10**: adapting all of this to real satellite bands -- the closing
+  real-world application.

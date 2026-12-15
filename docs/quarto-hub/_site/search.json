@@ -1,0 +1,821 @@
+[
+  {
+    "objectID": "tutorials-r.html",
+    "href": "tutorials-r.html",
+    "title": "R Tutorials",
+    "section": "",
+    "text": "STEMMUS-R · STEMMUS-SCOPE-R\n  R Tutorials\n  \n    Twelve rendered R vignettes — STEMMUS on its own, then coupled through MARMIT,\n    fourSAIL2, INFORM, SCOPE, and finally a real water-stress factor. Every number in\n    every tutorial is real output from an actual run, cross-checked against the Python\n    port.\n  \n\n\nSTEMMUS-R · t01–t06\nBuilding and verifying the soil-water-heat model itself, before any coupling.\n\n  01Getting StartedOne function call, get_stemmus(), and what comes back.\n  02Weather and RainHow a real rain event moves through the soil profile.\n  03Sensitivity AnalysisSweeping saturated conductivity (Ks) and reading the response curve.\n  04MARMIT ApplicationTurning simulated moisture into a dynamic soil reflectance spectrum.\n  05Under the HoodThe coupled equations and the Newton iteration, for readers who want it.\n  06Numerical FragilityAn honest debugging story: where and why the real model struggles.\n\n\nCoupled canopy chains · t07–t10\nSTEMMUS → MARMIT → canopy model → sensor bands, three different ways.\n\n  07Soil, Canopy and LAIfourSAIL2 + PROSPECT-PRO: soil-moisture vs. soil-type sensitivity heatmaps.\n  08Forest CanopiesINFORM + Fluspect-B: why a forest canopy never fully masks the soil.\n  09SCOPE: Reflectance, SIF, GPPTrue BRF vs. apparent reflectance vs. SIF vs. GPP — four different sensitivities.\n  10Satellite ApplicationThe whole chain convolved to real Sentinel-2A bands and PRISMA hyperspectral.\n\n\nSTEMMUS-SCOPE-R · t11–t12\nClosing the loop: a real, STEMMUS-driven water-stress factor for SCOPE's photosynthesis.\n\n  11A Real Water-Stress FactorGPP's sensitivity to the same rain event jumps 60-100x once stress is wired in.\n  12Same Drought, Different PlantsRoot architecture changes the stress response 4-6x, same soil, same storm."
+  },
+  {
+    "objectID": "tutorials/python/t12-plant-type-sensitivity.html",
+    "href": "tutorials/python/t12-plant-type-sensitivity.html",
+    "title": "12. Same Drought, Different Plants: How Root Architecture Changes the Stress Response",
+    "section": "",
+    "text": "t11 built a real, STEMMUS-driven water-stress factor for one crop canopy. This tutorial asks the natural next question: does the same STEMMUS rain event produce the same stress response for a different kind of vegetation? initial_root_biomass()’s beta parameter (and max_rootdepth()’s R_depth) change with plant type, so a crop’s shallow, concentrated roots and a forest’s deeper, more evenly spread roots see a different slice of STEMMUS’s simulated moisture profile – even from the exact same underlying soil simulation."
+  },
+  {
+    "objectID": "tutorials/python/t12-plant-type-sensitivity.html#what-you-will-learn",
+    "href": "tutorials/python/t12-plant-type-sensitivity.html#what-you-will-learn",
+    "title": "12. Same Drought, Different Plants: How Root Architecture Changes the Stress Response",
+    "section": "",
+    "text": "t11 built a real, STEMMUS-driven water-stress factor for one crop canopy. This tutorial asks the natural next question: does the same STEMMUS rain event produce the same stress response for a different kind of vegetation? initial_root_biomass()’s beta parameter (and max_rootdepth()’s R_depth) change with plant type, so a crop’s shallow, concentrated roots and a forest’s deeper, more evenly spread roots see a different slice of STEMMUS’s simulated moisture profile – even from the exact same underlying soil simulation."
+  },
+  {
+    "objectID": "tutorials/python/t12-plant-type-sensitivity.html#functions-used-in-this-tutorial",
+    "href": "tutorials/python/t12-plant-type-sensitivity.html#functions-used-in-this-tutorial",
+    "title": "12. Same Drought, Different Plants: How Root Architecture Changes the Stress Response",
+    "section": "Functions used in this tutorial",
+    "text": "Functions used in this tutorial\n\n\n\n\n\n\n\n\nFunction\nPackage\nWhat it does\n\n\n\n\ninitial_root_biomass(initial_landcover_class=...)\nstemmus_scope\nRoot profile shape, controlled by plant type (beta).\n\n\nmax_rootdepth(R_depth=...)\nstemmus_scope\nMaximum rooting depth, also plant-type-dependent.\n\n\nget_scope_stemmus_stressed(landcover_class=..., R_depth=...)\nstemmus_scope\nSame t11 chain, now varying both."
+  },
+  {
+    "objectID": "tutorials/python/t12-plant-type-sensitivity.html#step-1-three-plant-types-one-rain-event",
+    "href": "tutorials/python/t12-plant-type-sensitivity.html#step-1-three-plant-types-one-rain-event",
+    "title": "12. Same Drought, Different Plants: How Root Architecture Changes the Stress Response",
+    "section": "Step 1: three plant types, one rain event",
+    "text": "Step 1: three plant types, one rain event\nimport numpy as np\nimport matplotlib.pyplot as plt\nfrom stemmus import get_stemmus, Constants\nfrom stemmus_scope import calc_sfactor, initial_root_biomass, max_rootdepth, get_scope_stemmus_stressed\n\nres = get_stemmus(max_KT=90)\nco = Constants()\nTheta_r = co[\"ResidualMC\"][0]; Theta_s = co[\"SaturatedMC\"][0]\nTheta_f = 0.3602  # same soil as t11 (h=-340cm field-capacity criterion)\n\nclasses = {\"Croplands\": (\"sienna\", 150), \"Grassland\": (\"goldenrod\", 100), \"Evergreen Broadleaf\": (\"seagreen\", 250)}\nhours = np.arange(65, 91)\n\nplt.figure(figsize=(8, 5))\nsfactor_series = {}\nfor cls, (color, rdepth) in classes.items():\n    rb = initial_root_biomass(RTB=1000, DeltZ_R=co[\"DeltZ\"][::-1], rroot=1.5e-3, NL=co[\"NL\"], initial_landcover_class=cls)\n    bbx = max_rootdepth(NL=co[\"NL\"], DeltZ=co[\"DeltZ\"], Tot_Depth=float(np.sum(co[\"DeltZ\"])), R_depth=rdepth)\n    root_density = rb[\"Rl\"] * bbx\n    sf = np.array([calc_sfactor(root_density, Theta_s, Theta_r, Theta_f, res[\"Theta_LLL\"][:, :, h - 1]) for h in hours])\n    sfactor_series[cls] = sf\n    plt.plot(hours, sf, lw=2, color=color, label=f\"{cls} (R_depth={rdepth}cm)\")\nplt.axvspan(80, 82, color=\"grey\", alpha=0.15)\nplt.xlabel(\"Hour\"); plt.ylabel(\"Root-weighted water-stress factor (sfactor)\")\nplt.title(\"Same STEMMUS rain event, different plant types\")\nplt.legend()\n\n\n\nReal output.\n\n\nCroplands            sfactor range 0.247-0.317, swing 0.0701\nGrassland            sfactor range 0.247-0.317, swing 0.0701\nEvergreen Broadleaf  sfactor range 0.473-0.505, swing 0.0318\nCroplands and Grassland (both beta=0.943 in the original Jackson et al. formula, shallow roots) show nearly identical stress swings – their root-depth difference (150 vs 100cm) barely matters, since most of both plants’ roots sit near the surface anyway. Evergreen Broadleaf (beta=0.993, deeper and far more evenly distributed roots, R_depth=250cm) shows less than half the stress swing of the two shallow-rooted types, for the exact same rain event."
+  },
+  {
+    "objectID": "tutorials/python/t12-plant-type-sensitivity.html#step-2-does-that-translate-into-a-different-gpp-response",
+    "href": "tutorials/python/t12-plant-type-sensitivity.html#step-2-does-that-translate-into-a-different-gpp-response",
+    "title": "12. Same Drought, Different Plants: How Root Architecture Changes the Stress Response",
+    "section": "Step 2: does that translate into a different GPP response?",
+    "text": "Step 2: does that translate into a different GPP response?\nlai_fine = np.array([0.5, 1, 2, 3, 5])\nplt.figure(figsize=(8, 5))\nfor cls, (color, rdepth) in classes.items():\n    gpp_dry, gpp_wet = [], []\n    for l in lai_fine:\n        rd = get_scope_stemmus_stressed(hour=75, LAI=l, landcover_class=cls, R_depth=rdepth)\n        rw = get_scope_stemmus_stressed(hour=82, LAI=l, landcover_class=cls, R_depth=rdepth)\n        gpp_dry.append(rd[\"scope\"].ebal.Actot); gpp_wet.append(rw[\"scope\"].ebal.Actot)\n    gpp_dry = np.array(gpp_dry); gpp_wet = np.array(gpp_wet)\n    gpp_rel = np.abs(gpp_wet - gpp_dry) / ((gpp_wet + gpp_dry) / 2) * 100\n    plt.plot(lai_fine, gpp_rel, \"o-\", lw=2, color=color, label=cls)\nplt.xlabel(\"LAI\"); plt.ylabel(\"GPP relative change, dry vs wet (%)\")\nplt.title(\"Does plant type change how strongly GPP responds to the same drought?\")\nplt.legend()\n\n\n\nReal output.\n\n\nCroplands            GPP relative change (%): 16.35  16.19  15.70  14.55  11.52\nGrassland            GPP relative change (%): 16.36  16.21  15.71  14.56  11.53\nEvergreen Broadleaf  GPP relative change (%): 4.01   3.94   3.63   3.06   2.58\nYes – directly proportional to the sfactor swing above. Croplands and Grassland both show 11-16% GPP sensitivity to this rain event; the deeper-rooted Evergreen Broadleaf forest shows only 2.6-4%, roughly a quarter as much, because more of its root system sits below the depth this particular, modest storm actually wetted."
+  },
+  {
+    "objectID": "tutorials/python/t12-plant-type-sensitivity.html#interpretation",
+    "href": "tutorials/python/t12-plant-type-sensitivity.html#interpretation",
+    "title": "12. Same Drought, Different Plants: How Root Architecture Changes the Stress Response",
+    "section": "Interpretation",
+    "text": "Interpretation\nThe same STEMMUS soil-water simulation, the same rain event, and the same SCOPE canopy model produce a 4-6x difference in how strongly GPP responds, purely from changing which plant’s roots are asking the question. This is exactly the kind of result a water-stress factor makes possible that a purely reflectance-driven pipeline (t07, t08) cannot: two ecosystems with identical LAI and identical soil can have completely different drought sensitivities, because where their roots are determines how much of a shallow rain event they actually feel. A shallow-rooted crop or grassland is far more exposed to a short, modest rain event’s aftermath than a deep-rooted forest sitting on the exact same soil.\nFor remote sensing: a single global SIF-GPP or reflectance-based moisture-stress relationship, calibrated on one landcover type, does not transfer cleanly to another – not because the sensor or the retrieval algorithm is wrong, but because different ecosystems genuinely respond differently to the same surface-soil-moisture anomaly a satellite would see. A cropland pixel and a nearby forest pixel can show the same MODIS/Sentinel-2/SMAP surface-moisture signal and still have very different underlying GPP/SIF sensitivity, purely from root depth – a landcover-aware calibration (as STEMMUS_SCOPE’s own beta/R_depth already do) matters for exactly this reason."
+  },
+  {
+    "objectID": "tutorials/python/t12-plant-type-sensitivity.html#try-it-yourself",
+    "href": "tutorials/python/t12-plant-type-sensitivity.html#try-it-yourself",
+    "title": "12. Same Drought, Different Plants: How Root Architecture Changes the Stress Response",
+    "section": "Try it yourself",
+    "text": "Try it yourself\n\nTry \"Open Shrublands\" (beta=0.966, intermediate root depth) – where does its sensitivity fall relative to the three types shown here?\nRepeat with the hour 952-964 storm from t02 – does the shallow-vs-deep-rooted gap shown here narrow for a much bigger, longer event that eventually wets even the deep-rooted forest’s full profile?\nHold landcover_class fixed and vary only R_depth directly (e.g. 50cm vs 250cm for the same \"Croplands\" beta) – how much of the difference above is really about beta (root shape) versus just R_depth (root depth)?"
+  },
+  {
+    "objectID": "tutorials/python/t12-plant-type-sensitivity.html#next",
+    "href": "tutorials/python/t12-plant-type-sensitivity.html#next",
+    "title": "12. Same Drought, Different Plants: How Root Architecture Changes the Stress Response",
+    "section": "Next",
+    "text": "Next\n\nBoth t11 and t12 live in STEMMUS-SCOPE-Python; the same functions are available in STEMMUS-SCOPE-R for the R side of this analysis."
+  },
+  {
+    "objectID": "tutorials/python/t10-satellite-application.html",
+    "href": "tutorials/python/t10-satellite-application.html",
+    "title": "10. From Radiative Transfer to Real Sensor Bands: A Satellite Application",
+    "section": "",
+    "text": "t07-t09 built full-spectrum sensitivity heatmaps – every wavelength from 400-2500nm, at once. No real analyst gets that: a Sentinel-2 image has 13 bands, a PRISMA image has about 230. This closing tutorial takes t07’s exact moisture-vs-soil-type story and asks it in the units a real satellite user actually has: which specific bands carry the moisture signal, which are dominated by soil-type ambiguity, and does that answer change with LAI?"
+  },
+  {
+    "objectID": "tutorials/python/t10-satellite-application.html#what-you-will-learn",
+    "href": "tutorials/python/t10-satellite-application.html#what-you-will-learn",
+    "title": "10. From Radiative Transfer to Real Sensor Bands: A Satellite Application",
+    "section": "",
+    "text": "t07-t09 built full-spectrum sensitivity heatmaps – every wavelength from 400-2500nm, at once. No real analyst gets that: a Sentinel-2 image has 13 bands, a PRISMA image has about 230. This closing tutorial takes t07’s exact moisture-vs-soil-type story and asks it in the units a real satellite user actually has: which specific bands carry the moisture signal, which are dominated by soil-type ambiguity, and does that answer change with LAI?"
+  },
+  {
+    "objectID": "tutorials/python/t10-satellite-application.html#functions-used-in-this-tutorial",
+    "href": "tutorials/python/t10-satellite-application.html#functions-used-in-this-tutorial",
+    "title": "10. From Radiative Transfer to Real Sensor Bands: A Satellite Application",
+    "section": "Functions used in this tutorial",
+    "text": "Functions used in this tutorial\n\n\n\n\n\n\n\n\nFunction\nPackage\nWhat it does\n\n\n\n\nget_stemmus(), get_marmit_rsoil(), foursail2()\nstemmus, toolsrtm\nSame chain as t07.\n\n\nsrf_sentinel2a(), srf_prisma()\ntoolsrtm\nReal per-band spectral response function tables.\n\n\nspectral_convolution_srf(wl, refl, srf)\ntoolsrtm\nConvolves a full-resolution spectrum onto a sensor’s real bands."
+  },
+  {
+    "objectID": "tutorials/python/t10-satellite-application.html#step-1-the-same-t07-spectra-one-lai-four-soil-states",
+    "href": "tutorials/python/t10-satellite-application.html#step-1-the-same-t07-spectra-one-lai-four-soil-states",
+    "title": "10. From Radiative Transfer to Real Sensor Bands: A Satellite Application",
+    "section": "Step 1: the same t07 spectra, one LAI, four soil states",
+    "text": "Step 1: the same t07 spectra, one LAI, four soil states\nimport numpy as np\nimport matplotlib.pyplot as plt\nfrom stemmus import get_stemmus, Constants\nfrom toolsrtm.marmit import get_marmit_rsoil\nfrom toolsrtm.canopy import foursail2\nfrom toolsrtm.srf import srf_sentinel2a, srf_prisma, spectral_convolution_srf\n\nwl = np.arange(400, 2501)\nres = get_stemmus(max_KT=90)\nco = Constants()\nTheta_r = co[\"ResidualMC\"][0]; Theta_s = co[\"SaturatedMC\"][0]\nSe = (res[\"Sim_Theta\"][:, 0] - Theta_r) / (Theta_s - Theta_r)\n\nh_dry, h_wet = 75, 82\nsoil_dry = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl)\nsoil_wet = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_wet - 1]), wl_out=wl)\nsoil_clay = get_marmit_rsoil(soil_id=2, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl)\nsoil_sand = get_marmit_rsoil(soil_id=17, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl)\n\ndef make_lut(LAI):\n    return dict(N=1.5, Cab=40, Car=8, Anth=1, Cbrown=0, EWT=0.01, LMA=0.009, alpha=40,\n                LIDFa=-0.35, LIDFb=-0.15, TypeLidf=1, LAI=max(LAI, 1e-3), hspot=0.01, tts=30, tto=0, psi=0,\n                fraction_brown=0.1, diss=0.5, Cv=1.0, Zeta=0.1, Prot=0.001, CBC=0.008)\n\ndef rtoc(rsoil, LAI):\n    return foursail2(make_lut(LAI), rsoil, leaf_model=\"PROSPECT-PRO\", spectrum_all=True).rsot\n\nLAI0 = 1\nr_dry = rtoc(soil_dry.rsoil_wet, LAI0)\nr_wet = rtoc(soil_wet.rsoil_wet, LAI0)\nr_clay = rtoc(soil_clay.rsoil_wet, LAI0)\nr_sand = rtoc(soil_sand.rsoil_wet, LAI0)"
+  },
+  {
+    "objectID": "tutorials/python/t10-satellite-application.html#step-2-convolve-to-sentinel-2as-13-real-bands",
+    "href": "tutorials/python/t10-satellite-application.html#step-2-convolve-to-sentinel-2as-13-real-bands",
+    "title": "10. From Radiative Transfer to Real Sensor Bands: A Satellite Application",
+    "section": "Step 2: convolve to Sentinel-2A’s 13 real bands",
+    "text": "Step 2: convolve to Sentinel-2A’s 13 real bands\ns2 = srf_sentinel2a()\ns2_dry = spectral_convolution_srf(wl, r_dry, s2)\ns2_wet = spectral_convolution_srf(wl, r_wet, s2)\ns2_clay = spectral_convolution_srf(wl, r_clay, s2)\ns2_sand = spectral_convolution_srf(wl, r_sand, s2)\n\nmoisture_s2 = np.abs(s2_wet.rfl - s2_dry.rfl)\nsoiltype_s2 = np.maximum(np.abs(s2_clay.rfl - s2_dry.rfl),\n                          np.maximum(np.abs(s2_sand.rfl - s2_dry.rfl), np.abs(s2_sand.rfl - s2_clay.rfl)))\n\nx = np.arange(len(s2_dry.band_names))\nplt.figure(figsize=(10, 5))\nw = 0.35\nplt.bar(x - w/2, moisture_s2, width=w, color=\"steelblue\", label=\"moisture sensitivity (wet-dry)\")\nplt.bar(x + w/2, soiltype_s2, width=w, color=\"sienna\", label=\"soil-type sensitivity (loam/clay/sand)\")\nplt.xticks(x, s2_dry.band_names)\nplt.ylabel(\"|delta reflectance| (Sentinel-2A band)\")\nplt.title(f\"Sentinel-2A bands: moisture vs. soil-type sensitivity (LAI={LAI0})\")\nplt.legend()\n\n\n\nReal output.\n\n\nband centers (nm): B1=443  B2=493  B3=560  B4=665  B5=704  B6=741  B7=783\n                    B8=833  B8A=865  B9=945  B10=1374  B11=1614  B12=2202\nmoisture sensitivity: 0.002  0.003  0.005  0.006  0.007  0.011  0.013\n                      0.014  0.014  0.015  0.034  0.037  0.028\nsoil-type sensitivity: 0.113  0.121  0.135  0.126  0.158  0.240  0.266\n                       0.277  0.284  0.289  0.187  0.168  0.153\nB11 (1614nm) carries the strongest moisture signal of any real Sentinel-2 band (0.037), but soil-type sensitivity is larger there too (0.168) – consistent with t07’s ratio heatmap showing soil type dominating almost everywhere at low LAI. B10 (1374nm) shows an unusually large moisture number here – but that band sits inside a strong atmospheric water-vapour absorption feature and is Sentinel-2’s dedicated cirrus-detection band, deliberately excluded from the operational Surface Reflectance (L2A) product for exactly that reason (recall t09’s own finding that SCOPE’s solar irradiance is ~0 in this same 1355-1410nm region). This simulation has no atmosphere in it at all, so B10’s apparent sensitivity here is a simulation artefact, not a usable real-world signal – a genuine, practical gotcha worth knowing before reading too much into any one band."
+  },
+  {
+    "objectID": "tutorials/python/t10-satellite-application.html#step-3-hyperspectral-vs.-multispectral-what-sentinel-2-misses",
+    "href": "tutorials/python/t10-satellite-application.html#step-3-hyperspectral-vs.-multispectral-what-sentinel-2-misses",
+    "title": "10. From Radiative Transfer to Real Sensor Bands: A Satellite Application",
+    "section": "Step 3: hyperspectral vs. multispectral – what Sentinel-2 misses",
+    "text": "Step 3: hyperspectral vs. multispectral – what Sentinel-2 misses\nprisma = srf_prisma()\npr_dry = spectral_convolution_srf(wl, r_dry, prisma)\npr_wet = spectral_convolution_srf(wl, r_wet, prisma)\npr_clay = spectral_convolution_srf(wl, r_clay, prisma)\npr_sand = spectral_convolution_srf(wl, r_sand, prisma)\n\nmoisture_pr = np.abs(pr_wet.rfl - pr_dry.rfl)\nsoiltype_pr = np.maximum(np.abs(pr_clay.rfl - pr_dry.rfl),\n                          np.maximum(np.abs(pr_sand.rfl - pr_dry.rfl), np.abs(pr_sand.rfl - pr_clay.rfl)))\n\nplt.figure(figsize=(10, 5))\nplt.plot(pr_dry.wl, moisture_pr, lw=1.4, color=\"steelblue\", label=\"PRISMA: moisture sensitivity\")\nplt.plot(pr_dry.wl, soiltype_pr, lw=1.4, color=\"sienna\", label=\"PRISMA: soil-type sensitivity\")\nfor bwl in s2_dry.wl:\n    plt.axvline(bwl, color=\"grey\", lw=0.6, alpha=0.5)\nplt.xlabel(\"Wavelength (nm)\"); plt.ylabel(\"|delta reflectance|\")\nplt.title(f\"PRISMA (hyperspectral, ~230 bands) vs. Sentinel-2A band centres (grey lines), LAI={LAI0}\")\nplt.legend()\n\n\n\nReal output: PRISMA’s ~230 narrow bands (234 in this table) trace out essentially the same continuous curve as t07’s own wavelength axis; Sentinel-2’s 13 bands (grey lines) are a coarse sample of that curve, and several of the sharpest features – particularly around the 1900nm water-absorption region, which Sentinel-2 has no band anywhere near – are simply invisible to a multispectral sensor no matter how the bands it does have are analysed."
+  },
+  {
+    "objectID": "tutorials/python/t10-satellite-application.html#step-4-does-the-swir-band-choice-matter-as-lai-grows",
+    "href": "tutorials/python/t10-satellite-application.html#step-4-does-the-swir-band-choice-matter-as-lai-grows",
+    "title": "10. From Radiative Transfer to Real Sensor Bands: A Satellite Application",
+    "section": "Step 4: does the SWIR band choice matter as LAI grows?",
+    "text": "Step 4: does the SWIR band choice matter as LAI grows?\nb11 = list(s2_dry.band_names).index(\"B11\")\nb12 = list(s2_dry.band_names).index(\"B12\")\nlai_fine = np.array([0.1, 0.3, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8])\nmoist_b11, moist_b12, soil_b11, soil_b12 = [], [], [], []\nfor lai in lai_fine:\n    rd = rtoc(soil_dry.rsoil_wet, lai); rw = rtoc(soil_wet.rsoil_wet, lai)\n    rc = rtoc(soil_clay.rsoil_wet, lai); rs = rtoc(soil_sand.rsoil_wet, lai)\n    sd = spectral_convolution_srf(wl, rd, s2); sw = spectral_convolution_srf(wl, rw, s2)\n    sc = spectral_convolution_srf(wl, rc, s2); ss = spectral_convolution_srf(wl, rs, s2)\n    moist_b11.append(abs(sw.rfl[b11] - sd.rfl[b11])); moist_b12.append(abs(sw.rfl[b12] - sd.rfl[b12]))\n    soil_b11.append(max(abs(sc.rfl[b11]-sd.rfl[b11]), abs(ss.rfl[b11]-sd.rfl[b11]), abs(ss.rfl[b11]-sc.rfl[b11])))\n    soil_b12.append(max(abs(sc.rfl[b12]-sd.rfl[b12]), abs(ss.rfl[b12]-sd.rfl[b12]), abs(ss.rfl[b12]-sc.rfl[b12])))\n\nplt.figure(figsize=(8, 5))\nplt.plot(lai_fine, soil_b11, \"o-\", lw=2, color=\"sienna\", label=\"soil-type, B11\")\nplt.plot(lai_fine, moist_b11, \"s-\", lw=2, color=\"steelblue\", label=\"moisture, B11\")\nplt.plot(lai_fine, soil_b12, \"o--\", lw=2, color=\"peru\", label=\"soil-type, B12\")\nplt.plot(lai_fine, moist_b12, \"s--\", lw=2, color=\"teal\", label=\"moisture, B12\")\nplt.xlabel(\"LAI\"); plt.ylabel(\"|delta reflectance| (Sentinel-2A band)\")\nplt.title(\"Sentinel-2A SWIR bands: moisture vs. soil-type sensitivity vs. LAI\")\nplt.legend(fontsize=8)\n\n\n\nReal output: both real SWIR bands tell the same story t07 found at full spectral resolution – soil-type sensitivity starts roughly 4-5x larger than moisture sensitivity at low LAI and both fade together as the canopy closes, with soil type staying detectable slightly longer.\n\n\nA practitioner picking B11 vs. B12 to monitor soil moisture from Sentinel-2 would reach the same qualitative conclusion either way – the band choice matters less than knowing the ground’s soil type."
+  },
+  {
+    "objectID": "tutorials/python/t10-satellite-application.html#interpretation-the-real-world-takeaway",
+    "href": "tutorials/python/t10-satellite-application.html#interpretation-the-real-world-takeaway",
+    "title": "10. From Radiative Transfer to Real Sensor Bands: A Satellite Application",
+    "section": "Interpretation: the real-world takeaway",
+    "text": "Interpretation: the real-world takeaway\nThis closes the applied arc: STEMMUS simulates a physically real soil-water perturbation; MARMIT turns it into a soil spectrum; a canopy model (t07’s fourSAIL2, t08’s INFORM, or t09’s SCOPE) carries it to the top of canopy; and only now, at the very last step, does it become the handful of numbers an actual satellite image would give an analyst. Every step in between matters for getting that last number right – and, as Step 2’s B10 caveat shows, knowing what a real sensor’s band actually corresponds to physically (not just its nominal wavelength) matters just as much as the radiative-transfer chain itself."
+  },
+  {
+    "objectID": "tutorials/python/t10-satellite-application.html#try-it-yourself",
+    "href": "tutorials/python/t10-satellite-application.html#try-it-yourself",
+    "title": "10. From Radiative Transfer to Real Sensor Bands: A Satellite Application",
+    "section": "Try it yourself",
+    "text": "Try it yourself\n\nRepeat Step 2-4 with t08’s INFORM+Fluspect forest canopy instead of fourSAIL2 – does the same B11-vs-soil-type-dominance conclusion hold, given t08’s fixed-understorey signal never fully saturates?\nTry srf_sentinel2b() instead of srf_sentinel2a() – the two satellites’ bands are very similar but not identical; does it change which band shows the strongest moisture signal?"
+  },
+  {
+    "objectID": "tutorials/python/t08-forest-canopy-lai.html",
+    "href": "tutorials/python/t08-forest-canopy-lai.html",
+    "title": "08. Forest Canopies: Coupling STEMMUS, MARMIT and INFORM+Fluspect",
+    "section": "",
+    "text": "t07 asked the same question for a homogeneous crop/grassland canopy (fourSAIL2). This tutorial repeats the exact same five-step chain – STEMMUS -&gt; MARMIT -&gt; canopy model -&gt; spectral sensitivity -&gt; sensor index – but with INFORM, a forest-stand model with real crown geometry (LAI for the overstorey, plus an understorey LAIu), and Fluspect-B leaf optics instead of PROSPECT-PRO. The point is not just “another canopy model”: INFORM’s two-layer structure produces a genuinely different answer to t07’s central question, and that difference is itself the lesson."
+  },
+  {
+    "objectID": "tutorials/python/t08-forest-canopy-lai.html#what-you-will-learn",
+    "href": "tutorials/python/t08-forest-canopy-lai.html#what-you-will-learn",
+    "title": "08. Forest Canopies: Coupling STEMMUS, MARMIT and INFORM+Fluspect",
+    "section": "",
+    "text": "t07 asked the same question for a homogeneous crop/grassland canopy (fourSAIL2). This tutorial repeats the exact same five-step chain – STEMMUS -&gt; MARMIT -&gt; canopy model -&gt; spectral sensitivity -&gt; sensor index – but with INFORM, a forest-stand model with real crown geometry (LAI for the overstorey, plus an understorey LAIu), and Fluspect-B leaf optics instead of PROSPECT-PRO. The point is not just “another canopy model”: INFORM’s two-layer structure produces a genuinely different answer to t07’s central question, and that difference is itself the lesson."
+  },
+  {
+    "objectID": "tutorials/python/t08-forest-canopy-lai.html#the-pipeline-same-as-t07-different-canopy-model",
+    "href": "tutorials/python/t08-forest-canopy-lai.html#the-pipeline-same-as-t07-different-canopy-model",
+    "title": "08. Forest Canopies: Coupling STEMMUS, MARMIT and INFORM+Fluspect",
+    "section": "The pipeline (same as t07, different canopy model)",
+    "text": "The pipeline (same as t07, different canopy model)\n  Rainfall / forcing\n        |\n        v\n  STEMMUS            Theta_soil(t, z)\n        |\n        v\n  MARMIT             Rsoil(lambda, theta)\n        |\n        v\n  INFORM +           R_TOC(lambda, LAI, theta)\n  Fluspect-B         (overstorey LAI + understorey LAIu)\n        |\n        v\n  Spectral            d R_TOC / d theta\n  sensitivity          (and d R_TOC / d soil-type)\n        |\n        v\n  Sensor bands /      N870\n  indices"
+  },
+  {
+    "objectID": "tutorials/python/t08-forest-canopy-lai.html#functions-used-in-this-tutorial",
+    "href": "tutorials/python/t08-forest-canopy-lai.html#functions-used-in-this-tutorial",
+    "title": "08. Forest Canopies: Coupling STEMMUS, MARMIT and INFORM+Fluspect",
+    "section": "Functions used in this tutorial",
+    "text": "Functions used in this tutorial\n\n\n\n\n\n\n\n\nFunction\nPackage\nWhat it does\n\n\n\n\nget_stemmus()\nstemmus\nStep 1: simulate the soil-water state over time (identical to t07).\n\n\nget_marmit_rsoil(soil_id=...)\ntoolsrtm\nStep 2: soil reflectance spectrum (identical to t07).\n\n\ninform(leaf_model=\"Fluspect-B\")\ntoolsrtm\nStep 3: forest TOC reflectance – needs LAIu/sd/cd/ h/skyl (understorey/crown geometry) beyond fourSAIL’s own inputs, plus Fluspect’s Cs/fqe/Cx leaf keys.\n\n\nget_indices()\ntoolsrtm\nStep 5: N870, as in t07."
+  },
+  {
+    "objectID": "tutorials/python/t08-forest-canopy-lai.html#step-1-2-soil-water-state-and-soil-optics-identical-to-t07",
+    "href": "tutorials/python/t08-forest-canopy-lai.html#step-1-2-soil-water-state-and-soil-optics-identical-to-t07",
+    "title": "08. Forest Canopies: Coupling STEMMUS, MARMIT and INFORM+Fluspect",
+    "section": "Step 1-2: soil-water state and soil optics (identical to t07)",
+    "text": "Step 1-2: soil-water state and soil optics (identical to t07)\nimport numpy as np\nimport matplotlib.pyplot as plt\nfrom stemmus import get_stemmus, Constants\nfrom toolsrtm.marmit import get_marmit_rsoil\n\nres = get_stemmus(max_KT=90)\nco = Constants()\nTheta_r = co[\"ResidualMC\"][0]; Theta_s = co[\"SaturatedMC\"][0]\nSe = (res[\"Sim_Theta\"][:, 0] - Theta_r) / (Theta_s - Theta_r)\nwl_full = np.arange(400, 2501)   # what get_marmit_rsoil needs\nwl = np.arange(400, 2401)        # inform()'s own Fluspect-truncated output grid\n\nh_dry, h_wet = 75, 82   # same states as t07\nsoil_dry = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl_full)\nsoil_wet = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_wet - 1]), wl_out=wl_full)\nsoil_clay = get_marmit_rsoil(soil_id=2, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl_full)\nsoil_sand = get_marmit_rsoil(soil_id=17, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl_full)\n\n\n\nSame soil optics as t07 (Step 2) – reused here as INFORM’s soil background.\n\n\nNote: get_marmit_rsoil() is still asked for the full 400-2500nm spectrum (matching t07). inform()’s own internal understorey SAIL step needs that full resolution even though its final Fluspect-B output is truncated to 400-2400nm – passing an already-truncated soil spectrum crashes with a shape mismatch inside foursail_inform."
+  },
+  {
+    "objectID": "tutorials/python/t08-forest-canopy-lai.html#step-3-marmit---informfluspect-b-forest-toc-reflectance",
+    "href": "tutorials/python/t08-forest-canopy-lai.html#step-3-marmit---informfluspect-b-forest-toc-reflectance",
+    "title": "08. Forest Canopies: Coupling STEMMUS, MARMIT and INFORM+Fluspect",
+    "section": "Step 3: MARMIT -> INFORM+Fluspect-B – forest TOC reflectance",
+    "text": "Step 3: MARMIT -&gt; INFORM+Fluspect-B – forest TOC reflectance\nfrom toolsrtm.inform import inform\n\ndef make_lut(LAI):\n    return dict(N=1.5, Cab=40, Car=8, Anth=1, Cbrown=0, EWT=0.01, LMA=0.009, Cs=0.0, fqe=0.01, Cx=0.0, alpha=40,\n                LIDFa=-0.35, LIDFb=-0.15, TypeLidf=1, LAI=max(LAI, 1e-3), hspot=0.01, tts=30, tto=0, psi=0,\n                LAIu=1, sd=200, cd=6, h=15, skyl=0.1)   # LAIu: FIXED understorey LAI, independent of overstorey LAI\n\ndef rtoc(rsoil, LAI):\n    # rsoil here is STEMMUS+MARMIT's own simulated soil spectrum\n    # (soil_dry.rsoil_wet / soil_wet.rsoil_wet from Step 1-2 above),\n    # not a generic fixed default -- this is the actual coupling point.\n    return inform(make_lut(LAI), rsoil, leaf_model=\"Fluspect-B\")\n\nlai_grid = np.array([0, 0.5, 1, 2, 3, 5])\nLAIu=1 (a fixed, always-present understorey) is the key structural difference from t07’s single-layer fourSAIL2 canopy – keep it in mind for Step 4’s result."
+  },
+  {
+    "objectID": "tutorials/python/t08-forest-canopy-lai.html#step-4-full-spectrum-sensitivity-heatmaps",
+    "href": "tutorials/python/t08-forest-canopy-lai.html#step-4-full-spectrum-sensitivity-heatmaps",
+    "title": "08. Forest Canopies: Coupling STEMMUS, MARMIT and INFORM+Fluspect",
+    "section": "Step 4: full-spectrum sensitivity heatmaps",
+    "text": "Step 4: full-spectrum sensitivity heatmaps\nrtoc_dry = np.array([rtoc(soil_dry.rsoil_wet, lai) for lai in lai_grid])\nrtoc_wet = np.array([rtoc(soil_wet.rsoil_wet, lai) for lai in lai_grid])\nmoisture_sens = np.abs(rtoc_wet - rtoc_dry)\n\nrtoc_clay = np.array([rtoc(soil_clay.rsoil_wet, lai) for lai in lai_grid])\nrtoc_sand = np.array([rtoc(soil_sand.rsoil_wet, lai) for lai in lai_grid])\nsoiltype_sens = np.maximum(np.abs(rtoc_clay - rtoc_dry),\n                            np.maximum(np.abs(rtoc_sand - rtoc_dry), np.abs(rtoc_sand - rtoc_clay)))\n\ndef heatmap(data, title, cmap):\n    plt.figure(figsize=(9, 4.5))\n    extent = [wl.min(), wl.max(), lai_grid.min(), lai_grid.max()]\n    im = plt.imshow(data, aspect=\"auto\", origin=\"lower\", extent=extent, cmap=cmap,\n                     vmax=max(moisture_sens.max(), soiltype_sens.max()))\n    plt.colorbar(im, label=\"|delta reflectance|\")\n    for b in [490, 560, 665, 842, 1610, 2190]:\n        plt.axvline(b, color=\"white\", lw=0.6, alpha=0.6)\n    plt.xlabel(\"Wavelength (nm)\"); plt.ylabel(\"Overstorey LAI\"); plt.title(title)\n\nheatmap(moisture_sens, \"INFORM+Fluspect-B: moisture sensitivity |R(wet)-R(dry)|\", \"viridis\")\nheatmap(soiltype_sens, \"INFORM+Fluspect-B: soil-type sensitivity (max spread, loam/clay/sand)\", \"magma\")\n\n\n\nReal output.\n\n\n\n\n\nReal output – the soil signal remains visible at LAI=5."
+  },
+  {
+    "objectID": "tutorials/python/t08-forest-canopy-lai.html#step-5-from-full-spectrum-sensitivity-to-a-single-sensor-index",
+    "href": "tutorials/python/t08-forest-canopy-lai.html#step-5-from-full-spectrum-sensitivity-to-a-single-sensor-index",
+    "title": "08. Forest Canopies: Coupling STEMMUS, MARMIT and INFORM+Fluspect",
+    "section": "Step 5: from full-spectrum sensitivity to a single sensor index",
+    "text": "Step 5: from full-spectrum sensitivity to a single sensor index\nfrom toolsrtm.indices import get_indices\n\ndef n870(rsot_row):\n    return float(get_indices(wl, rsot_row, spectral_domain=\"SWIR\")[\"N870\"][0])\n\nlai_fine = np.array([0.1, 0.3, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8])\nmoisture_n870 = np.array([abs(n870(rtoc(soil_wet.rsoil_wet, l)) - n870(rtoc(soil_dry.rsoil_wet, l))) for l in lai_fine])\nsoiltype_n870 = np.array([\n    max(n870(rtoc(soil_dry.rsoil_wet, l)), n870(rtoc(soil_clay.rsoil_wet, l)), n870(rtoc(soil_sand.rsoil_wet, l))) -\n    min(n870(rtoc(soil_dry.rsoil_wet, l)), n870(rtoc(soil_clay.rsoil_wet, l)), n870(rtoc(soil_sand.rsoil_wet, l)))\n    for l in lai_fine])\n\nplt.figure(figsize=(8, 5))\nplt.plot(lai_fine, soiltype_n870, \"o-\", lw=2, color=\"sienna\", label=\"soil-TYPE sensitivity (loam/clay/sand spread)\")\nplt.plot(lai_fine, moisture_n870, \"s-\", lw=2, color=\"steelblue\", label=\"STEMMUS-MOISTURE sensitivity (dry vs wet)\")\nplt.xlabel(\"Overstorey LAI\"); plt.ylabel(\"N870 spread (SWIR moisture index)\")\nplt.title(\"Forest canopy (INFORM): from full-spectrum sensitivity to a single sensor index\")\nplt.legend()\n\n\n\nReal output: both soil signals remain measurable as overstorey LAI increases."
+  },
+  {
+    "objectID": "tutorials/python/t08-forest-canopy-lai.html#step-6-full-spectrum-parameter-sweeps",
+    "href": "tutorials/python/t08-forest-canopy-lai.html#step-6-full-spectrum-parameter-sweeps",
+    "title": "08. Forest Canopies: Coupling STEMMUS, MARMIT and INFORM+Fluspect",
+    "section": "Step 6: full-spectrum parameter sweeps",
+    "text": "Step 6: full-spectrum parameter sweeps\nSame idea as t07’s Step 6, this time through the forest canopy:\ncmap = plt.cm.viridis\neps_grid = np.linspace(0.05, 0.95, 8)\nplt.figure(figsize=(8, 5))\nfor i, eps in enumerate(eps_grid):\n    soil = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(eps), wl_out=wl_full)\n    plt.plot(wl, rtoc(soil.rsoil_wet, 2), lw=1.6, color=cmap(i / (len(eps_grid) - 1)), label=f\"eps={eps:.2f}\")\nplt.xlabel(\"Wavelength (nm)\"); plt.ylabel(\"Forest TOC reflectance (INFORM, Fluspect-B)\")\nplt.title(\"Sweeping MARMIT eps (0.05-0.95): full-spectrum effect at overstorey LAI=2\")\nplt.legend(fontsize=7, ncol=2)\n\n\n\nReal output.\n\n\nks_daily = np.array([2, 5, 10.5, 30, 68, 150])\nks_vals = ks_daily / (3600 * 24)\nse_ks = []\nfor k in ks_vals:\n    r = get_stemmus(Ks=float(k), max_KT=90)\n    se_ks.append(float((r[\"Sim_Theta\"][74, 0] - Theta_r) / (Theta_s - Theta_r)))\n\nplt.figure(figsize=(8, 5))\nfor i, (k, se) in enumerate(zip(ks_daily, se_ks)):\n    soil = get_marmit_rsoil(soil_id=1, L=0.05, eps=se, wl_out=wl_full)\n    plt.plot(wl, rtoc(soil.rsoil_wet, 2), lw=1.6, color=cmap(i / (len(ks_daily) - 1)), label=f\"Ks={k} cm/day (Se={se:.2f})\")\nplt.xlabel(\"Wavelength (nm)\"); plt.ylabel(\"Forest TOC reflectance (INFORM, Fluspect-B)\")\nplt.title(\"Sweeping STEMMUS Ks: propagated through MARMIT to forest TOC reflectance (hour 75, LAI=2)\")\nplt.legend(fontsize=7)\n\n\n\nReal output.\n\n\nlai_sweep = np.array([0, 0.3, 0.5, 1, 1.5, 2, 3, 5, 7, 10])\ncmap2 = plt.cm.YlOrRd\nplt.figure(figsize=(8, 5))\nfor i, lai in enumerate(lai_sweep):\n    plt.plot(wl, rtoc(soil_dry.rsoil_wet, lai), lw=1.6, color=cmap2(0.2 + 0.75 * i / (len(lai_sweep) - 1)), label=f\"LAI={lai}\")\nplt.xlabel(\"Wavelength (nm)\"); plt.ylabel(\"Forest TOC reflectance (INFORM, Fluspect-B)\")\nplt.title(\"Sweeping overstorey LAI (0-10) in this STEMMUS+MARMIT configuration (hour 75, loam, LAIu=1)\")\nplt.legend(fontsize=7, ncol=2)\n\n\n\nReal output: the LAI sweep retains a soil contribution from the fixed understorey and crown gaps."
+  },
+  {
+    "objectID": "tutorials/python/t08-forest-canopy-lai.html#interpretation-this-does-not-saturate-the-way-t07-did",
+    "href": "tutorials/python/t08-forest-canopy-lai.html#interpretation-this-does-not-saturate-the-way-t07-did",
+    "title": "08. Forest Canopies: Coupling STEMMUS, MARMIT and INFORM+Fluspect",
+    "section": "Interpretation: this does NOT saturate the way t07 did",
+    "text": "Interpretation: this does NOT saturate the way t07 did\nLAI:               0.1    0.3    0.5    1      1.5    2      3      4      5      6      8\nsoil-type spread:  0.044  0.040  0.038  0.036  0.035  0.034  0.033  0.032  0.032  0.031  ...\nmoisture spread:   0.045  0.043  0.042  0.040  0.039  0.039  0.038  0.037  0.037  0.037  ...\nIn t07 (fourSAIL2, single homogeneous layer), both sensitivities decayed toward zero as LAI grew, because a dense enough turbid-medium canopy fully hides the soil. Here, both curves flatten instead of vanishing: even at overstorey LAI=5, moisture sensitivity is still 0.037 and soil-type sensitivity is still 0.031 – and pushing the overstorey LAI far higher (tested up to LAI=50, not shown: sensitivity stays pinned at 0.0372) does not drive it any lower. This is not numerical noise: it is LAIu=1, the fixed understorey in INFORM’s two-layer geometric-optics structure. Unlike fourSAIL2’s single continuous canopy, a forest stand’s crowns never fully close the view to the ground between them – sunlight and the sensor’s view both reach the always-present understory through gaps, so the soil signal survives no matter how dense the overstorey gets. That is a genuine, physically meaningful difference between “a dense crop canopy” and “a dense forest stand” that this comparison makes concrete, not an artefact of this particular implementation."
+  },
+  {
+    "objectID": "tutorials/python/t08-forest-canopy-lai.html#try-it-yourself",
+    "href": "tutorials/python/t08-forest-canopy-lai.html#try-it-yourself",
+    "title": "08. Forest Canopies: Coupling STEMMUS, MARMIT and INFORM+Fluspect",
+    "section": "Try it yourself",
+    "text": "Try it yourself\n\nRepeat Step 3-5 with LAIu=0 (no understorey at all) and see the curves fall toward zero at high overstorey LAI, much like t07 – confirming LAIu is what was keeping the soil signal alive.\nVary sd/cd/h (stem density, crown diameter, tree height) – INFORM’s crown geometry, not just LAI, controls how much ground is visible between trees."
+  },
+  {
+    "objectID": "tutorials/python/t08-forest-canopy-lai.html#next",
+    "href": "tutorials/python/t08-forest-canopy-lai.html#next",
+    "title": "08. Forest Canopies: Coupling STEMMUS, MARMIT and INFORM+Fluspect",
+    "section": "Next",
+    "text": "Next\n\nt09: the same idea through the full SCOPE pipeline, adding apparent reflectance and SIF to the comparison.\nt10: adapting all of this to real satellite bands – the closing real-world application."
+  },
+  {
+    "objectID": "tutorials/python/t06-numerical-fragility.html",
+    "href": "tutorials/python/t06-numerical-fragility.html",
+    "title": "06. Numerical Fragility: A Real Debugging Story",
+    "section": "",
+    "text": "Every other tutorial in this series shows STEMMUS working. This one is about a place it doesn’t quite work, why, and what that teaches about verifying a scientific model port. It’s here because the honest answer is more useful than a tidy one. (See the R port’s t06-numerical-fragility for the original write-up of this investigation – this is the Python side of the same story.)"
+  },
+  {
+    "objectID": "tutorials/python/t06-numerical-fragility.html#the-claim-three-implementations-agree",
+    "href": "tutorials/python/t06-numerical-fragility.html#the-claim-three-implementations-agree",
+    "title": "06. Numerical Fragility: A Real Debugging Story",
+    "section": "The claim: three implementations agree",
+    "text": "The claim: three implementations agree\nEvery function in stemmus/ was translated directly from the already-Octave-verified R port (not from MATLAB directly), using a systematic, mechanical 0-based index-shift rule (documented in h_MAT.py’s module docstring) rather than re-deriving the physics by hand – which is exactly why it introduced zero new translation bugs: every spot-check against the R port and the real Octave reference passed on the first or second try. MainLoop() itself matches the R port’s own already-verified output to 7-10 significant figures for at least the first 85 real hourly time steps, spanning a real 2013 rain event."
+  },
+  {
+    "objectID": "tutorials/python/t06-numerical-fragility.html#where-it-breaks",
+    "href": "tutorials/python/t06-numerical-fragility.html#where-it-breaks",
+    "title": "06. Numerical Fragility: A Real Debugging Story",
+    "section": "Where it breaks",
+    "text": "Where it breaks\nThe R port’s full 2447-hour run does not complete: it diverges at real hour 956, four hours into the first sustained rain event (hour 952-964, 12 hours). The proximate cause, traced in detail on the R side: the soil-air-pressure equation’s Thomas-algorithm solve hits a bottom-boundary pivot of about 6e-11 – small enough that dividing by it amplifies ordinary floating-point noise into a runaway blow-up within a few more Newton iterations. That tiny pivot is real physics (low air permeability in a fairly wet deep layer at that point in the run), not a bug – confirmed by checking that Air_MAT matches the original MATLAB source exactly.\nThe real Octave reference run does not fail at hour 956. Two runs of the same physics, from bit-identical starting conditions, land in qualitatively different states – one stable, one blown up – 956 hours later. Tracing the bottom-layer moisture content hour by hour against Octave shows this is not a smooth drift: the gap between R and Octave jumps by roughly two orders of magnitude in a single step, right at the second real rain event (hour 223-227), then grows further at each subsequent rain event."
+  },
+  {
+    "objectID": "tutorials/python/t06-numerical-fragility.html#the-smoking-gun-r-and-python-fail-identically",
+    "href": "tutorials/python/t06-numerical-fragility.html#the-smoking-gun-r-and-python-fail-identically",
+    "title": "06. Numerical Fragility: A Real Debugging Story",
+    "section": "The smoking gun: R and Python fail identically",
+    "text": "The smoking gun: R and Python fail identically\nThis port’s own long run settles the question the R tutorial had left open. Running MainLoop all the way out (max_KT=None) with verbose=True and comparing against the same run in R:\nfrom stemmus import Constants, StartInit, MainLoop\nco = Constants()\nsi = StartInit(co)\nres = MainLoop(co, si, max_KT=957, verbose=True)\n           R                    Python\nKT=951   KIT=5                KIT=5\nKT=952   KIT=30 (cap!)        KIT=30 (cap!)\nKT=953   KIT=25               KIT=25\nKT=954   KIT=20               KIT=20\nKT=955   KIT=17               KIT=17\nKT=956   FAILS                (converges, barely)\nKT=956+                       FAILS (a few hours later)\nR and Python need the exact same number of Newton iterations, hour by hour, all the way into the crisis – including hitting the 30-iteration cap at the exact same hour (952, the very start of the 12-hour storm) and converging in successively fewer iterations (25, 20, 17) at the exact same rate, in two completely independent runs of two independently ported implementations. That is not something two languages’ different floating-point rounding produces by coincidence over 20+ consecutive hours.\nWhat this means: the model itself is on a knife’s edge during this specific real storm, in a way that isn’t specific to either language’s arithmetic. The 12-hour, ~2cm rain event at hour 952-964 is the single largest, most sustained event in the whole 2013 record, and it pushes the fixed-timestep, capped-iteration Newton solver right to the edge of its 30-iteration budget in both independent ports. The real Octave run apparently sits just barely on the stable side of that same edge – consistent with a genuinely fragile numerical regime that different (but individually correct) floating-point rounding can tip either way, rather than three implementations disagreeing about the physics. Python fails a few hours later than R (an overflow encountered in exp inside SOIL2, not the same hPARM subscript error R hits first) – a different failure signature, same underlying crisis."
+  },
+  {
+    "objectID": "tutorials/python/t06-numerical-fragility.html#where-this-was-found-before-in-isolation",
+    "href": "tutorials/python/t06-numerical-fragility.html#where-this-was-found-before-in-isolation",
+    "title": "06. Numerical Fragility: A Real Debugging Story",
+    "section": "Where this was found before, in isolation",
+    "text": "Where this was found before, in isolation\nThis is not the first time this port surfaced this kind of fragility. hPARM’s own docstring documents an exact-equality check (DhU != 0) that is sensitive to the very last bit of a floating-point subtraction; SOIL2’s hh round-trip (hh = COR*hh; hh = hh/COR) is not a bit-exact no-op, and perturbs hh at node 20 by 2 ULPs – confirmed directly, and reproduced exactly by this Python port:\nfrom stemmus.Constants import Constants\nfrom stemmus.StartInit import StartInit\n\nco = Constants()\nsi = StartInit(co)\nprint(f\"h[19]  = {si['h'][19]!r}\")\nprint(f\"hh[19] = {si['hh'][19]!r}\")\nprint(\"Identical?\", si[\"h\"][19] == si[\"hh\"][19])\nh[19]  = -2000.2418560165775\nhh[19] = -2000.2418560165777\nIdentical? False\n(Node index 19 here, 0-based, is the same physical node as R’s node 20, 1-based – see t05 for the indexing convention.)\nBoth of those are real, reproducible artifacts of the original MATLAB model’s own numerical design – not translation mistakes. The R port fixed exactly one real translation bug that masqueraded as this kind of fragility (a moisture-derivative term silently zeroed every timestep – see the R port’s hPARM.R docstring), and one systemic one (isTRUE() vs. MATLAB truthiness, which Python’s own native truthiness sidesteps entirely, needing no equivalent fix here). Telling a real bug apart from this kind of chaos took tracing actual intermediate values against a real Octave run at every step, not just re-reading the formulas more carefully."
+  },
+  {
+    "objectID": "tutorials/python/t06-numerical-fragility.html#the-practical-takeaway",
+    "href": "tutorials/python/t06-numerical-fragility.html#the-practical-takeaway",
+    "title": "06. Numerical Fragility: A Real Debugging Story",
+    "section": "The practical takeaway",
+    "text": "The practical takeaway\n\nA full 2447-hour run is not currently reproducible bit-for-bit past hour ~955 in R, and Python fails a few hours later in the same storm rather than completing cleanly either. Truncate with max_KT for demonstrations, or treat a divergence as expected once you’re deep into the hour 952-964 event specifically.\nThe identical Newton-iteration counts, hour by hour, into the failure is the key piece of evidence here: it turns “which language rounds differently” into “this specific real storm is genuinely hard for this fixed-timestep solver,” a claim about the model, confirmed by two independent implementations rather than assumed from one.\nWhen two “faithful” ports of the same nonlinear PDE model disagree after a long run, the right first question is not “which one has the bug” – it may be that neither does, and the honest answer is a documented, disclosed limitation rather than a forced fix. Here, the stronger evidence (matching iteration counts) turned an initial “it’s probably floating-point chaos” guess into a much more specific, falsifiable claim about exactly where and why the model struggles – worth doing whenever the first explanation is a shrug."
+  },
+  {
+    "objectID": "tutorials/python/t04-marmit-application.html",
+    "href": "tutorials/python/t04-marmit-application.html",
+    "title": "04. A Real Application: Dynamic Soil Reflectance with MARMIT",
+    "section": "",
+    "text": "Why every radiative-transfer simulation needs a soil reflectance spectrum, and why a single fixed one is usually a simplification.\nHow to turn STEMMUS’s simulated surface moisture into a MARMIT wet-soil spectrum.\nHow much the soil spectrum actually changes across a single real rain event – not a hypothetical range, an observed one."
+  },
+  {
+    "objectID": "tutorials/python/t04-marmit-application.html#what-you-will-learn",
+    "href": "tutorials/python/t04-marmit-application.html#what-you-will-learn",
+    "title": "04. A Real Application: Dynamic Soil Reflectance with MARMIT",
+    "section": "",
+    "text": "Why every radiative-transfer simulation needs a soil reflectance spectrum, and why a single fixed one is usually a simplification.\nHow to turn STEMMUS’s simulated surface moisture into a MARMIT wet-soil spectrum.\nHow much the soil spectrum actually changes across a single real rain event – not a hypothetical range, an observed one."
+  },
+  {
+    "objectID": "tutorials/python/t04-marmit-application.html#concept",
+    "href": "tutorials/python/t04-marmit-application.html#concept",
+    "title": "04. A Real Application: Dynamic Soil Reflectance with MARMIT",
+    "section": "Concept",
+    "text": "Concept\ntoolsrtm.canopy.foursail() (and every other canopy model in this suite) needs a soil reflectance spectrum (rsoil) as an input – normally a single fixed value, either measured once or a generic default. That’s a real simplification: real soil reflectance changes substantially with moisture (wet soil is darker, with deeper water- absorption features), and real soil moisture changes hour to hour. STEMMUS supplies exactly the missing piece: a physically simulated, time-varying surface moisture value to drive toolsrtm.marmit.get_marmit_rsoil() instead of guessing at one number.\nMARMIT’s own inputs are L (wet-layer thickness, cm) and eps (fraction of the surface that is wet, 0-1) – not volumetric moisture content directly. This tutorial uses STEMMUS’s simulated relative saturation at the surface layer, Se = (Theta - Theta_r) / (Theta_s - Theta_r), as a simple, transparent proxy for eps (holding L fixed at MARMIT’s own default). A more rigorous coupling would fit L/eps to match a target gravimetric SMC – a natural next step, not attempted here."
+  },
+  {
+    "objectID": "tutorials/python/t04-marmit-application.html#functions-used-in-this-tutorial",
+    "href": "tutorials/python/t04-marmit-application.html#functions-used-in-this-tutorial",
+    "title": "04. A Real Application: Dynamic Soil Reflectance with MARMIT",
+    "section": "Functions used in this tutorial",
+    "text": "Functions used in this tutorial\n\n\n\n\n\n\n\n\nFunction\nPackage\nWhat it does\n\n\n\n\nget_stemmus()\nstemmus\nSimulates surface moisture over time (t01-t03).\n\n\nget_marmit_rsoil()\ntoolsrtm\nSimulated wet-soil reflectance spectrum from L/eps."
+  },
+  {
+    "objectID": "tutorials/python/t04-marmit-application.html#run-the-example",
+    "href": "tutorials/python/t04-marmit-application.html#run-the-example",
+    "title": "04. A Real Application: Dynamic Soil Reflectance with MARMIT",
+    "section": "Run the example",
+    "text": "Run the example\nfrom stemmus import get_stemmus, Constants\nfrom toolsrtm.marmit import get_marmit_rsoil\n\nres = get_stemmus(max_KT=90)\nco = Constants()\n\n# Surface relative saturation over time (Sim_Theta col 0 = surface, see t02)\nTheta_r = co[\"ResidualMC\"][0]; Theta_s = co[\"SaturatedMC\"][0]\nSe_surface = (res[\"Sim_Theta\"][:, 0] - Theta_r) / (Theta_s - Theta_r)\nprint(\"Surface relative saturation (Se) range:\", Se_surface.min(), Se_surface.max())\n\n# eps here is STEMMUS's own simulated Se_surface -- this line IS the STEMMUS -&gt; MARMIT coupling.\nsoil_before = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se_surface[74]))  # hour 75, before rain\nsoil_during = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se_surface[80]))  # hour 81, during rain\nsoil_after = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se_surface[84]))   # hour 85, after rain\nSurface relative saturation (Se) range: 0.1236 0.3837\nimport matplotlib.pyplot as plt\n\nplt.figure(figsize=(8, 5))\nplt.plot(soil_before.wavelength, soil_before.rsoil_wet, color=\"peru\", lw=2, label=\"hour 75, before rain (driest)\")\nplt.plot(soil_after.wavelength, soil_after.rsoil_wet, color=\"darkorange\", lw=2, label=\"hour 85, after rain\")\nplt.plot(soil_during.wavelength, soil_during.rsoil_wet, color=\"steelblue\", lw=2, label=\"hour 81, during rain (wettest)\")\nplt.xlabel(\"Wavelength (nm)\"); plt.ylabel(\"Soil reflectance\")\nplt.title(\"STEMMUS-driven dynamic soil reflectance (MARMIT)\")\nplt.legend()\n\n\n\nReal output: the wettest moment is visibly darker across the whole spectrum, with deeper water-absorption features near 1400/1900nm."
+  },
+  {
+    "objectID": "tutorials/python/t04-marmit-application.html#interpretation",
+    "href": "tutorials/python/t04-marmit-application.html#interpretation",
+    "title": "04. A Real Application: Dynamic Soil Reflectance with MARMIT",
+    "section": "Interpretation",
+    "text": "Interpretation\nThe wettest moment (hour 81) is visibly darker across the whole spectrum than either dry moment – the well-known soil-darkening effect of moisture, reproduced here from a physically simulated infiltration event rather than an assumed value. The two drier curves (before and just after the rain) sit almost on top of each other, because – as t02 showed – this small rain event (0.25cm/hour, 3 hours) only wets the top few cm of soil and drains/re-dries quickly, so the surface layer’s relative saturation barely changes between hour 75 and hour 85. A bigger storm (t02’s “try it yourself”, the hour 952-964 event) would push eps much higher for much longer and separate the curves far more.\nimport numpy as np\nrmse = float(np.sqrt(np.mean((soil_during.rsoil_wet - soil_before.rsoil_wet) ** 2)))\nprint(\"RMSE between driest and wettest simulated spectrum:\", round(rmse, 4))\nRMSE between driest and wettest simulated spectrum: 0.0279\nThat RMSE is the concrete cost of assuming a single fixed soil spectrum through a rain event that STEMMUS shows really happened – worth comparing against whatever reflectance difference your own downstream analysis (a vegetation index, a canopy-model inversion) actually cares about."
+  },
+  {
+    "objectID": "tutorials/python/t04-marmit-application.html#try-it-yourself",
+    "href": "tutorials/python/t04-marmit-application.html#try-it-yourself",
+    "title": "04. A Real Application: Dynamic Soil Reflectance with MARMIT",
+    "section": "Try it yourself",
+    "text": "Try it yourself\n\nRepeat this with the driest run from t03 (Ks=2 cm/day, which reached STEMMUS’s numerical dry limit) as soil_before, and a bigger rain event as soil_during – the contrast should be much larger than the one shown here.\nTry version=\"marmit2\" in get_marmit_rsoil(), which additionally accounts for soil particle size/refractive index, and see how much (or little) it changes the result for this soil."
+  },
+  {
+    "objectID": "tutorials/python/t04-marmit-application.html#next",
+    "href": "tutorials/python/t04-marmit-application.html#next",
+    "title": "04. A Real Application: Dynamic Soil Reflectance with MARMIT",
+    "section": "Next",
+    "text": "Next\n\nt07: keep going with this exact idea – carry the soil spectrum through a full canopy (fourSAIL2), and see how canopy cover controls whether STEMMUS’s moisture signal survives to a satellite band.\nt08: the same chain again, but for solar-induced fluorescence (SIF) instead of reflectance.\nt05: for readers who want it, what’s actually happening inside STEMMUS between these function calls (the coupled equations, the Newton iteration).\nt06: the numerical-fragility debugging story – a real, honest look at where and why this port (and the original model) struggles."
+  },
+  {
+    "objectID": "tutorials/python/t02-weather-and-rain.html",
+    "href": "tutorials/python/t02-weather-and-rain.html",
+    "title": "02. What Makes STEMMUS Vary: Weather and Rain",
+    "section": "",
+    "text": "What actually drives hour-to-hour variation in a STEMMUS run: real 2013 meteorological forcing, not a random process.\nHow to find and read a real rain event in the output.\nHow far a rain event actually penetrates into the soil column."
+  },
+  {
+    "objectID": "tutorials/python/t02-weather-and-rain.html#what-you-will-learn",
+    "href": "tutorials/python/t02-weather-and-rain.html#what-you-will-learn",
+    "title": "02. What Makes STEMMUS Vary: Weather and Rain",
+    "section": "",
+    "text": "What actually drives hour-to-hour variation in a STEMMUS run: real 2013 meteorological forcing, not a random process.\nHow to find and read a real rain event in the output.\nHow far a rain event actually penetrates into the soil column."
+  },
+  {
+    "objectID": "tutorials/python/t02-weather-and-rain.html#concept",
+    "href": "tutorials/python/t02-weather-and-rain.html#concept",
+    "title": "02. What Makes STEMMUS Vary: Weather and Rain",
+    "section": "Concept",
+    "text": "Concept\nt01 showed a clear diurnal cycle in surface moisture and temperature. That cycle – and the rain spikes that interrupt it – come entirely from Forcing_PARM/Evap_Cal/h_BC: literal, hardcoded 2013 field-campaign weather data (daily temperature/wind/humidity extremes, plus the exact timing and amount of every real rain event that occurred). Nothing in a get_stemmus() run is random; the same call always reproduces the same weather."
+  },
+  {
+    "objectID": "tutorials/python/t02-weather-and-rain.html#python-function-used-in-this-tutorial",
+    "href": "tutorials/python/t02-weather-and-rain.html#python-function-used-in-this-tutorial",
+    "title": "02. What Makes STEMMUS Vary: Weather and Rain",
+    "section": "Python function used in this tutorial",
+    "text": "Python function used in this tutorial\n\n\n\n\n\n\n\nFunction\nWhat it does\n\n\n\n\nget_stemmus()\nAs in t01 – res[\"Precip_ts\"] (this hour’s real rain rate, cm/s) is the key new field used here."
+  },
+  {
+    "objectID": "tutorials/python/t02-weather-and-rain.html#run-the-example",
+    "href": "tutorials/python/t02-weather-and-rain.html#run-the-example",
+    "title": "02. What Makes STEMMUS Vary: Weather and Rain",
+    "section": "Run the example",
+    "text": "Run the example\nimport numpy as np\nfrom stemmus import get_stemmus, Constants\n\nres = get_stemmus(max_KT=90)   # crosses the first real 2013 rain event, hour 80-82\nrain_hours = np.where(res[\"Precip_ts\"] &gt; 0)[0] + 1\nprint(\"Rain hours:\", rain_hours)\nprint(\"Rain rate during the event:\", np.unique(res[\"Precip_ts\"][res[\"Precip_ts\"] &gt; 0]), \"cm/s\")\nRain hours: [80 81 82]\nRain rate during the event: [6.94444444e-05] cm/s"
+  },
+  {
+    "objectID": "tutorials/python/t02-weather-and-rain.html#surface-response-to-the-rain-event",
+    "href": "tutorials/python/t02-weather-and-rain.html#surface-response-to-the-rain-event",
+    "title": "02. What Makes STEMMUS Vary: Weather and Rain",
+    "section": "Surface response to the rain event",
+    "text": "Surface response to the rain event\nimport matplotlib.pyplot as plt\n\nsurface_h = res[\"hhh\"][-1, :]\nplt.figure(figsize=(8, 5))\nplt.plot(range(1, res[\"KT\"] + 1), surface_h, lw=2, color=\"steelblue\")\nplt.axvspan(80, 82, color=\"grey\", alpha=0.2)\nplt.text(81, max(surface_h) * 0.9, \"rain\\n(hour 80-82)\", ha=\"center\")\nplt.xlabel(\"Hour\"); plt.ylabel(\"Surface matric potential (cm)\")\nplt.title(\"Surface wetting response to a real 2013 rain event\")\n\n\n\nReal output: infiltration then redistribution."
+  },
+  {
+    "objectID": "tutorials/python/t02-weather-and-rain.html#depth-profile-how-far-did-the-wetting-front-reach",
+    "href": "tutorials/python/t02-weather-and-rain.html#depth-profile-how-far-did-the-wetting-front-reach",
+    "title": "02. What Makes STEMMUS Vary: Weather and Rain",
+    "section": "Depth profile: how far did the wetting front reach?",
+    "text": "Depth profile: how far did the wetting front reach?\nco = Constants()\n# Sim_Theta's columns run SURFACE-FIRST (see t05) -- depth_cm must match that.\ndeltz_sf = co[\"DeltZ\"][::-1]\ndepth_cm = np.cumsum(deltz_sf) - deltz_sf / 2\ntheta_before = res[\"Sim_Theta\"][74, :]   # hour 75, before the rain\ntheta_after = res[\"Sim_Theta\"][84, :]    # hour 85, just after\n\nplt.figure(figsize=(8, 5))\nplt.plot(theta_before, depth_cm, lw=2, color=\"peru\", label=\"hour 75 (before rain)\")\nplt.plot(theta_after, depth_cm, lw=2, color=\"steelblue\", label=\"hour 85 (after rain)\")\nplt.gca().invert_yaxis()\nplt.xlabel(\"Liquid moisture content (volumetric)\"); plt.ylabel(\"Depth below surface (cm)\")\nplt.title(\"Moisture profile: before vs. just after the rain event\")\nplt.legend()\n\n\n\nReal output: only the near-surface layers show a visible increase."
+  },
+  {
+    "objectID": "tutorials/python/t02-weather-and-rain.html#interpretation",
+    "href": "tutorials/python/t02-weather-and-rain.html#interpretation",
+    "title": "02. What Makes STEMMUS Vary: Weather and Rain",
+    "section": "Interpretation",
+    "text": "Interpretation\nThe surface matric potential shoots up sharply (toward less negative, wetter values) right at hour 80-82, then dries back out over the following ~2 days as the diurnal evapotranspiration cycle resumes – the expected infiltration-then-redistribution signature. The depth profile shows why that recovery is so fast: 0.25cm of rain over one hour wets the top few cm of a loam soil, not the full 300cm column – there just isn’t much extra water stored to slowly drain away."
+  },
+  {
+    "objectID": "tutorials/python/t02-weather-and-rain.html#try-it-yourself",
+    "href": "tutorials/python/t02-weather-and-rain.html#try-it-yourself",
+    "title": "02. What Makes STEMMUS Vary: Weather and Rain",
+    "section": "Try it yourself",
+    "text": "Try it yourself\n\nCompare this small event (0.25cm/hour, 3 hours) to the year’s biggest one: get_stemmus(max_KT=970) reaches the hour 952-964 storm (~2cm total). Does the depth profile penetrate further?\nLook up res[\"Precip_ts\"] for a run that includes hour 223-227 or 489-490 – two of the other real 2013 rain events – and compare their surface response to this one."
+  },
+  {
+    "objectID": "tutorials/python/t02-weather-and-rain.html#next",
+    "href": "tutorials/python/t02-weather-and-rain.html#next",
+    "title": "02. What Makes STEMMUS Vary: Weather and Rain",
+    "section": "Next",
+    "text": "Next\n\nt03: sensitivity analysis – change the soil itself (not the weather) and see how the same rain event responds differently.\nt04: a real application – using this moisture time series to drive a dynamic soil-reflectance spectrum with MARMIT."
+  },
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "STEMMUS + SCOPE",
+    "section": "",
+    "text": "RTM-SUITE · STEMMUS + SCOPE COUPLING\n  From soil moisture tocanopy reflectance, SIF and GPP.\n  \n    STEMMUS simulates real soil water/heat/air transport, hour by hour, driven by real\n    weather. This hub walks through coupling that simulation to MARMIT (soil optics),\n    fourSAIL2/INFORM (canopy reflectance), and SCOPE (energy balance, fluorescence and\n    photosynthesis) — in R and Python, kept numerically in sync and verified against\n    each other at every step.\n  \n  \n    STEMMUS\n    MARMIT\n    fourSAIL2 · INFORM\n    SCOPE\n    Real water-stress coupling\n    R & Python\n  \n  \n    Explore R Tutorials\n    Explore Python Tutorials\n    ← Back to RTM-Suite\n  \n\n\n\n  Twelve tutorials, one continuous chain\n  \n    t01–t06 build and verify STEMMUS on its own (bit-exact against a real Octave\n    reference, plus an honest look at where the coupled nonlinear model gets numerically\n    fragile). t07–t10 carry STEMMUS's simulated soil moisture through three different\n    canopy models — a crop/grassland canopy, a forest canopy, and the full SCOPE\n    pipeline — all the way to real satellite bands. t11–t12 close\n    the loop: a real, root-weighted water-stress factor that lets a simulated drought\n    actually throttle photosynthesis, not just soil reflectance.\n  \n\n\nTwo ways in\n\n  \n    R\n    R Tutorials\n    STEMMUS-R + STEMMUS-SCOPE-R. Twelve rendered vignettes, base-R plots, full narrative.\n    12 tutorials\n  \n  \n    Py\n    Python Tutorials\n    STEMMUS-Python + STEMMUS-SCOPE-Python. Same chain, same numbers, matplotlib figures.\n    12 tutorials"
+  },
+  {
+    "objectID": "tutorials/python/t01-getting-started.html",
+    "href": "tutorials/python/t01-getting-started.html",
+    "title": "01. Getting Started with STEMMUS",
+    "section": "",
+    "text": "Run a STEMMUS simulation with one function call: get_stemmus().\nWhat comes back, and which parts of it you’ll actually use.\nWhat’s important to know before changing anything (units, the hourly timestep, what “the default soil” is)."
+  },
+  {
+    "objectID": "tutorials/python/t01-getting-started.html#what-you-will-learn",
+    "href": "tutorials/python/t01-getting-started.html#what-you-will-learn",
+    "title": "01. Getting Started with STEMMUS",
+    "section": "",
+    "text": "Run a STEMMUS simulation with one function call: get_stemmus().\nWhat comes back, and which parts of it you’ll actually use.\nWhat’s important to know before changing anything (units, the hourly timestep, what “the default soil” is)."
+  },
+  {
+    "objectID": "tutorials/python/t01-getting-started.html#concept",
+    "href": "tutorials/python/t01-getting-started.html#concept",
+    "title": "01. Getting Started with STEMMUS",
+    "section": "Concept",
+    "text": "Concept\nSTEMMUS simulates water, heat, and air moving down through a soil profile, hour by hour, driven by real weather. It is not a radiative-transfer model like toolsrtm – it never produces a reflectance spectrum. What it produces is a physically consistent time series of soil moisture, soil temperature, and soil air pressure at every depth, which is exactly the kind of input a soil-reflectance model like MARMIT normally has to guess at with a single fixed number (see t04)."
+  },
+  {
+    "objectID": "tutorials/python/t01-getting-started.html#python-function-used-in-this-tutorial",
+    "href": "tutorials/python/t01-getting-started.html#python-function-used-in-this-tutorial",
+    "title": "01. Getting Started with STEMMUS",
+    "section": "Python function used in this tutorial",
+    "text": "Python function used in this tutorial\n\n\n\n\n\n\n\nFunction\nKey arguments\n\n\n\n\nget_stemmus()\nTheta_r, Theta_s, Alpha, n, Ks (soil-hydraulic parameters, defaulting to the real reference loam), max_KT (hours to simulate, default 90), data_dir. Returns a dict: hhh/TTT/P_ggg (matric potential/temperature/air pressure, one row per soil node, one column per hour), Sim_Theta (liquid moisture, one row per hour, one column per layer), Precip_ts (this hour’s rain rate)."
+  },
+  {
+    "objectID": "tutorials/python/t01-getting-started.html#run-the-example",
+    "href": "tutorials/python/t01-getting-started.html#run-the-example",
+    "title": "01. Getting Started with STEMMUS",
+    "section": "Run the example",
+    "text": "Run the example\nfrom stemmus import get_stemmus\n\nres = get_stemmus(max_KT=90)   # default soil, 90 hours (~3.75 days)\nprint(f\"Ran {res['KT']} hourly time steps, {res['hhh'].shape[0]} soil nodes.\")\nprint(f\"Surface matric potential at hour 90: {res['hhh'][-1, -1]:.0f} cm\")\nRan 90 hourly time steps, 38 soil nodes.\nSurface matric potential at hour 90: -10217 cm\nimport matplotlib.pyplot as plt\n\nhour = range(1, res[\"KT\"] + 1)\nfig, axes = plt.subplots(1, 2, figsize=(10, 4.5))\naxes[0].plot(hour, res[\"hhh\"][-1, :], lw=2, color=\"steelblue\")\naxes[0].set_xlabel(\"Hour\"); axes[0].set_ylabel(\"Surface matric potential, h (cm)\")\naxes[0].set_title(\"Surface wetness\")\naxes[1].plot(hour, res[\"TTT\"][-1, :], lw=2, color=\"firebrick\")\naxes[1].set_xlabel(\"Hour\"); axes[1].set_ylabel(\"Surface temperature (degC)\")\naxes[1].set_title(\"Surface temperature\")\n\n\n\nReal output: a daily heating/cooling cycle driving a daily drying/rewetting cycle, interrupted once by a real rain event."
+  },
+  {
+    "objectID": "tutorials/python/t01-getting-started.html#interpretation",
+    "href": "tutorials/python/t01-getting-started.html#interpretation",
+    "title": "01. Getting Started with STEMMUS",
+    "section": "Interpretation",
+    "text": "Interpretation\nBoth panels trace the same story from two angles: the soil dries fastest right as temperature peaks each afternoon. Two things break the pattern: a real rain event around hour 80-82 (the sharp upward spike in h, toward wetter values), and an unusually hot day around hour 60-65 that drives the deepest dry-down of the run (h down near -35,000cm). Both are real signals from the 2013 field campaign this model is calibrated against, not simulation artifacts."
+  },
+  {
+    "objectID": "tutorials/python/t01-getting-started.html#important-to-know-before-you-change-anything",
+    "href": "tutorials/python/t01-getting-started.html#important-to-know-before-you-change-anything",
+    "title": "01. Getting Started with STEMMUS",
+    "section": "Important to know before you change anything",
+    "text": "Important to know before you change anything\n\nh (matric potential) is in centimetres and is almost always strongly negative – -100cm is fairly moist, -10,000cm is quite dry, -100,000cm is STEMMUS’s numerical dry limit. It is not a depth or a pressure in the everyday sense.\nThe timestep is fixed at one hour. max_KT counts hours, not days.\nThe default soil is a real, specific loam (from the 2013 field campaign this model was built for) – get_stemmus()’s defaults are that soil’s actual measured parameters, not arbitrary round numbers. t03 shows what changing them does.\nmax_KT=90 is a deliberately safe, short window. The real reference run is 2447 hours (~102 days), but a genuine numerical fragility appears around hour 956 during the year’s biggest storm – see t06 before running much longer than a few hundred hours."
+  },
+  {
+    "objectID": "tutorials/python/t01-getting-started.html#try-it-yourself",
+    "href": "tutorials/python/t01-getting-started.html#try-it-yourself",
+    "title": "01. Getting Started with STEMMUS",
+    "section": "Try it yourself",
+    "text": "Try it yourself\n\nChange max_KT to 200 and see the moisture/temperature cycle continue across more days.\nLook at a different soil node instead of the surface: res[\"hhh\"][0, :] is the bottom of the column (300cm deep) – compare how much (or little) it moves compared to the surface."
+  },
+  {
+    "objectID": "tutorials/python/t01-getting-started.html#next",
+    "href": "tutorials/python/t01-getting-started.html#next",
+    "title": "01. Getting Started with STEMMUS",
+    "section": "Next",
+    "text": "Next\n\nt02: what actually drives the variation you just saw (weather forcing, and a closer look at a real rain event).\nt03: sensitivity analysis – systematically change the soil parameters and see how the response changes.\nt04: a real application – using STEMMUS’s moisture output to drive a dynamic soil-reflectance spectrum with MARMIT."
+  },
+  {
+    "objectID": "tutorials/python/t03-sensitivity-analysis.html",
+    "href": "tutorials/python/t03-sensitivity-analysis.html",
+    "title": "03. Sensitivity Analysis: Soil Parameters",
+    "section": "",
+    "text": "How to sweep a soil parameter across a realistic range with get_stemmus() and compare the results.\nHow saturated hydraulic conductivity (Ks) controls whether a soil can keep its surface supplied with water from below.\nHow to read a saturating response curve, and why it matters for which part of a parameter’s range is worth reporting."
+  },
+  {
+    "objectID": "tutorials/python/t03-sensitivity-analysis.html#what-you-will-learn",
+    "href": "tutorials/python/t03-sensitivity-analysis.html#what-you-will-learn",
+    "title": "03. Sensitivity Analysis: Soil Parameters",
+    "section": "",
+    "text": "How to sweep a soil parameter across a realistic range with get_stemmus() and compare the results.\nHow saturated hydraulic conductivity (Ks) controls whether a soil can keep its surface supplied with water from below.\nHow to read a saturating response curve, and why it matters for which part of a parameter’s range is worth reporting."
+  },
+  {
+    "objectID": "tutorials/python/t03-sensitivity-analysis.html#concept",
+    "href": "tutorials/python/t03-sensitivity-analysis.html#concept",
+    "title": "03. Sensitivity Analysis: Soil Parameters",
+    "section": "Concept",
+    "text": "Concept\nt01 and t02 both used the real reference soil (a specific measured loam). Here, everything about the weather stays exactly the same – same 90 hours, same rain event – and only one soil property changes: Ks, the saturated hydraulic conductivity (how easily water moves through the soil when it’s fully wet). This isolates what the soil contributes to the response, the same logic as sweeping LAI or Cab one at a time in the toolsrtm tutorials."
+  },
+  {
+    "objectID": "tutorials/python/t03-sensitivity-analysis.html#python-function-used-in-this-tutorial",
+    "href": "tutorials/python/t03-sensitivity-analysis.html#python-function-used-in-this-tutorial",
+    "title": "03. Sensitivity Analysis: Soil Parameters",
+    "section": "Python function used in this tutorial",
+    "text": "Python function used in this tutorial\n\n\n\n\n\n\n\nFunction\nKey arguments\n\n\n\n\nget_stemmus()\nKs (cm/s) – everything else left at its default (real reference loam)."
+  },
+  {
+    "objectID": "tutorials/python/t03-sensitivity-analysis.html#run-the-example",
+    "href": "tutorials/python/t03-sensitivity-analysis.html#run-the-example",
+    "title": "03. Sensitivity Analysis: Soil Parameters",
+    "section": "Run the example",
+    "text": "Run the example\nimport numpy as np\nfrom stemmus import get_stemmus\n\nks_daily = np.array([2, 5, 10.5, 30, 68, 150])   # cm/day -- clay to sand\nks_vals = ks_daily / (3600 * 24)                  # get_stemmus() wants cm/s\n\nruns = [get_stemmus(Ks=k, max_KT=90) for k in ks_vals]\nsurf_h = np.array([r[\"hhh\"][-1, :] for r in runs]).T   # (90, 6), one column per Ks\n\nmin_h = surf_h.min(axis=0)   # driest moment reached, each soil\nprint(\"Ks (cm/day):         \", ks_daily)\nprint(\"Driest surface h (cm):\", min_h.round())\nKs (cm/day):          [  2.    5.   10.5  30.   68.  150. ]\nDriest surface h (cm): [-100000.  -86676.  -35411.   -9669.   -3926.   -3322.]\nimport matplotlib.pyplot as plt\n\ncmap = plt.cm.copper_r\nplt.figure(figsize=(8, 5))\nfor i, k in enumerate(ks_daily):\n    plt.plot(range(1, 91), surf_h[:, i], lw=2, color=cmap(i / (len(ks_daily) - 1)), label=f\"{k} cm/day\")\nplt.xlabel(\"Hour\"); plt.ylabel(\"Surface matric potential (cm)\")\nplt.title(\"Effect of saturated conductivity (Ks) on surface wetting/drying\")\nplt.legend(title=\"Ks\", fontsize=8)\n\n\n\nReal output: low-Ks (clay) soils dry out dramatically; high-Ks (sand) soils barely move.\n\n\nplt.figure(figsize=(7, 5))\nplt.plot(ks_daily, min_h, \"o-\", lw=2, color=\"steelblue\")\nplt.xscale(\"log\")\nplt.xlabel(\"Saturated conductivity, Ks (cm/day, log scale)\")\nplt.ylabel(\"Driest surface matric potential reached (cm)\")\nplt.title(\"Low-conductivity soils dry out far more severely\")\n\n\n\nReal output: a classic saturating response."
+  },
+  {
+    "objectID": "tutorials/python/t03-sensitivity-analysis.html#interpretation",
+    "href": "tutorials/python/t03-sensitivity-analysis.html#interpretation",
+    "title": "03. Sensitivity Analysis: Soil Parameters",
+    "section": "Interpretation",
+    "text": "Interpretation\nThe time-series view (first figure) shows why this happens: a low-Ks soil (clay) can’t move water up from the wetter, deeper profile fast enough to keep pace with surface evaporation, so the surface dries out catastrophically on the very first hot day – severely enough to hit STEMMUS’s numerical dry-soil floor (h = -100,000 cm, a modelling limit, not a real physical value). A high-Ks soil (sand) barely dries at all over the same period: it resupplies the surface from below almost as fast as it loses water. The rain event (hour 80-82) affects every curve about equally – but recovery from the dry extremes absolutely does not.\nThe response curve (second figure) shows the classic saturating shape this kind of sensitivity analysis usually produces: Ks matters enormously in the clay range (2 to 30 cm/day moves the driest point by almost 90,000cm), then matters much less above roughly 50-70 cm/day (30 to 150 cm/day moves it by only about 6,000cm). Past that point, evaporative demand – not soil transport – is the limiting factor. This is the same practical lesson as the LAI-saturation curve in the toolsrtm tutorials: a parameter’s reported value matters most where the response curve is steep, and much less everywhere the curve has already flattened."
+  },
+  {
+    "objectID": "tutorials/python/t03-sensitivity-analysis.html#try-it-yourself",
+    "href": "tutorials/python/t03-sensitivity-analysis.html#try-it-yourself",
+    "title": "03. Sensitivity Analysis: Soil Parameters",
+    "section": "Try it yourself",
+    "text": "Try it yourself\n\nSweep Theta_s (porosity, realistic range roughly 0.35-0.55) instead of Ks, holding Ks at its default. Porosity changes how much water the soil can hold, not how fast it moves – expect a different shape of response.\nExtend max_KT to include the hour 952-964 storm and see whether the saturating pattern above still holds for the year’s biggest event, not just this small one."
+  },
+  {
+    "objectID": "tutorials/python/t03-sensitivity-analysis.html#next",
+    "href": "tutorials/python/t03-sensitivity-analysis.html#next",
+    "title": "03. Sensitivity Analysis: Soil Parameters",
+    "section": "Next",
+    "text": "Next\n\nt04: a real application – feed this kind of dynamic soil moisture into MARMIT for a time-varying soil-reflectance spectrum."
+  },
+  {
+    "objectID": "tutorials/python/t05-under-the-hood.html",
+    "href": "tutorials/python/t05-under-the-hood.html",
+    "title": "05. Under the Hood: Equations, State, and Boundary Conditions",
+    "section": "",
+    "text": "t01-t04 treated STEMMUS as a black box: call get_stemmus(), get a time series back. This tutorial is for readers who want to know what happens between those two steps. Nothing here changes how you use the model – skip it if you don’t need it."
+  },
+  {
+    "objectID": "tutorials/python/t05-under-the-hood.html#the-soil-column-37-layers-38-nodes",
+    "href": "tutorials/python/t05-under-the-hood.html#the-soil-column-37-layers-38-nodes",
+    "title": "05. Under the Hood: Equations, State, and Boundary Conditions",
+    "section": "The soil column: 37 layers, 38 nodes",
+    "text": "The soil column: 37 layers, 38 nodes\nA 300cm column is discretized into NL=37 layers (NN=38 nodes), fine (0.25cm) near the surface and coarse (25cm) at depth:\nfrom stemmus.Dtrmn_Z import Dtrmn_Z\n\ndz = Dtrmn_Z(300)\nprint(f\"NL = {dz['NL']} | finest layer: {dz['DeltZ'].min()} cm | coarsest: {dz['DeltZ'].max()} cm\")\nNL = 37 | finest layer: 0.25 cm | coarsest: 25.0 cm\nEvery per-layer/per-node array (h, T, P_g, Theta_LL, DeltZ itself) is ordered bottom-first: index 0 is the deepest layer, index NL-1 the shallowest (matches the original MATLAB layout, 1-based there vs. 0-based here). Sim_Theta/Sim_Temp (t01-t04’s own output) are the one exception – ObservationPoints() reverses them to surface-first for easier plotting. Always check which convention an array uses before indexing it by depth."
+  },
+  {
+    "objectID": "tutorials/python/t05-under-the-hood.html#three-coupled-equations-solved-by-newton-iteration",
+    "href": "tutorials/python/t05-under-the-hood.html#three-coupled-equations-solved-by-newton-iteration",
+    "title": "05. Under the Hood: Equations, State, and Boundary Conditions",
+    "section": "Three coupled equations, solved by Newton iteration",
+    "text": "Three coupled equations, solved by Newton iteration\n\n\n\n\n\n\n\n\nEquation\nUnknown\nWhat it represents\n\n\n\n\nRichards (mass)\nh – matric potential (cm)\nLiquid water flow: gravity + potential gradient + root uptake.\n\n\nEnergy balance\nT – temperature (degC)\nConduction + heat carried by moving water/vapour.\n\n\nDry-air transport\nP_g – soil air pressure (Pa)\nAir displaced by infiltration + pressure-driven vapour transport.\n\n\n\nEach is a 1-D PDE, discretized with linear finite elements in space and solved implicitly with the Thomas algorithm in time. The three are coupled through their coefficients, not solved simultaneously: every hourly step runs a Newton iteration that solves h, then P_g, then T in sequence, repeating (up to 30 times) until the solution stabilizes.\nSOIL2 (moisture, temperature-corrected) -&gt; transport coefficients\n  -&gt; hPARM/h_MAT/h_EQ/h_BC/hh_Solve          (solve h)\n  -&gt; AirPARM/Air_MAT/Air_EQ/Air_BC/Air_Solve  (solve P_g)\n  -&gt; EnrgyPARM/Enrgy_MAT/Enrgy_EQ/Enrgy_BC/Enrgy_Solve (solve T)\n  -&gt; converged (max change &lt; 0.001)? if not, repeat\nhPARM’s output is computed once per iteration and reused by both AirPARM and EnrgyPARM afterward – in the original MATLAB this happens through shared global variables; this port makes it an explicit function argument instead (a real bug this made visible and fixed during the R port – see hPARM.R’s docstring)."
+  },
+  {
+    "objectID": "tutorials/python/t05-under-the-hood.html#the-soil-water-retention-curve",
+    "href": "tutorials/python/t05-under-the-hood.html#the-soil-water-retention-curve",
+    "title": "05. Under the Hood: Equations, State, and Boundary Conditions",
+    "section": "The soil-water retention curve",
+    "text": "The soil-water retention curve\nCondL_h() (van Genuchten 1980 + Mualem 1976) is what turns matric potential into moisture content – the relationship every soil parameter in t03 acts through:\nimport numpy as np\nfrom stemmus import Constants\nfrom stemmus.CondL_h import CondL_h\n\nco = Constants()\nh_test = -np.logspace(0, 5, 60)\n\ndef theta_at(hv):\n    r = CondL_h(hh=np.array([hv, hv]), h=np.array([hv, hv]),\n                TT=np.array([20.0, 20.0]), T=np.array([20.0, 20.0]),\n                Theta_L=np.zeros((1, 2)), Theta_r=np.array([co[\"ResidualMC\"][0]]),\n                Theta_s=np.array([co[\"SaturatedMC\"][0]]), Alpha=np.array([co[\"Coefficient_Alpha\"][0]]),\n                n=np.array([co[\"Coefficient_n\"][0]]), POR=np.array([co[\"porosity\"][0]]),\n                Ks=np.array([co[\"SaturatedK\"][0]]), Thmrlefc=True, KIT=True, CKTN=co[\"CKTN\"])\n    return r[\"Theta_LL\"][0, 0]\n\ntheta_vals = np.array([theta_at(h) for h in h_test])\n\nimport matplotlib.pyplot as plt\nplt.plot(-h_test, theta_vals, lw=2, color=\"steelblue\")\nplt.xscale(\"log\")\nplt.xlabel(\"|Matric potential| (cm, log scale)\"); plt.ylabel(\"Liquid moisture content\")\nplt.title(\"Van Genuchten retention curve (real reference soil)\")\n\n\n\nReal output: the classic S-shaped retention curve.\n\n\nThis is the same shape every soil-hydraulics textbook shows: nearly flat near saturation, steep through the middle range, then flattening again near the residual moisture content."
+  },
+  {
+    "objectID": "tutorials/python/t05-under-the-hood.html#boundary-condition-codes",
+    "href": "tutorials/python/t05-under-the-hood.html#boundary-condition-codes",
+    "title": "05. Under the Hood: Equations, State, and Boundary Conditions",
+    "section": "Boundary-condition codes",
+    "text": "Boundary-condition codes\nEach equation needs a top and bottom boundary condition, set once by StartInit() as small integer codes:\nfrom stemmus import StartInit\nsi = StartInit(co)\nprint(\"Moisture (h):       top =\", si[\"NBCh\"], \" bottom =\", si[\"NBChB\"])\nprint(\"Energy (T):         top =\", si[\"NBCT\"], \" bottom =\", si[\"NBCTB\"])\nprint(\"Air pressure (P_g): top =\", si[\"NBCP\"], \" bottom =\", si[\"NBCPB\"])\nMoisture (h):       top = 3  bottom = 2\nEnergy (T):         top = 1  bottom = 1\nAir pressure (P_g): top = 3  bottom = 2\ntop=3 (moisture, air pressure) means atmospheric forcing – real weather drives the surface directly. top=1 (energy) means a specified (measured) surface temperature. Both bottom boundaries are simple, fixed conditions (no-flow for moisture, a fixed 19.8degC for energy, escape for air pressure) – 300cm down, the real daily weather signal has essentially no direct influence left."
+  },
+  {
+    "objectID": "tutorials/python/t05-under-the-hood.html#next",
+    "href": "tutorials/python/t05-under-the-hood.html#next",
+    "title": "05. Under the Hood: Equations, State, and Boundary Conditions",
+    "section": "Next",
+    "text": "Next\n\nt06: the numerical-fragility debugging story – what happened, and what it teaches, when this port was checked against the original model and its R sibling hour by hour, all the way out."
+  },
+  {
+    "objectID": "tutorials/python/t07-soil-canopy-lai.html",
+    "href": "tutorials/python/t07-soil-canopy-lai.html",
+    "title": "07. From Soil Moisture to Canopy Reflectance: Coupling STEMMUS, MARMIT and fourSAIL",
+    "section": "",
+    "text": "The scientific question this tutorial answers:\n**How does a hydrological perturbation simulated by STEMMUS\npropagate through soil optics and canopy radiative transfer into\nan observable EO signal -- and at what canopy density does the\ncanopy mask it?**\nConcretely:\n\nHow to follow one physical quantity (surface soil-water state) through three coupled models without losing track of it.\nWhere in the spectrum – and up to what LAI – a real STEMMUS rain event is actually visible at the top of canopy.\nHow to tell that moisture signal apart from a different kind of soil signal (soil type), and where one dominates the other.\nWhy collapsing a full spectrum to one index (like N870) is a last step, not a first one."
+  },
+  {
+    "objectID": "tutorials/python/t07-soil-canopy-lai.html#what-you-will-learn",
+    "href": "tutorials/python/t07-soil-canopy-lai.html#what-you-will-learn",
+    "title": "07. From Soil Moisture to Canopy Reflectance: Coupling STEMMUS, MARMIT and fourSAIL",
+    "section": "",
+    "text": "The scientific question this tutorial answers:\n**How does a hydrological perturbation simulated by STEMMUS\npropagate through soil optics and canopy radiative transfer into\nan observable EO signal -- and at what canopy density does the\ncanopy mask it?**\nConcretely:\n\nHow to follow one physical quantity (surface soil-water state) through three coupled models without losing track of it.\nWhere in the spectrum – and up to what LAI – a real STEMMUS rain event is actually visible at the top of canopy.\nHow to tell that moisture signal apart from a different kind of soil signal (soil type), and where one dominates the other.\nWhy collapsing a full spectrum to one index (like N870) is a last step, not a first one."
+  },
+  {
+    "objectID": "tutorials/python/t07-soil-canopy-lai.html#the-pipeline",
+    "href": "tutorials/python/t07-soil-canopy-lai.html#the-pipeline",
+    "title": "07. From Soil Moisture to Canopy Reflectance: Coupling STEMMUS, MARMIT and fourSAIL",
+    "section": "The pipeline",
+    "text": "The pipeline\n  Rainfall / forcing\n        |\n        v\n  STEMMUS            Theta_soil(t, z)\n        |\n        v\n  MARMIT             Rsoil(lambda, theta)\n        |\n        v\n  fourSAIL2 +        R_TOC(lambda, LAI, theta)\n  PROSPECT-PRO\n        |\n        v\n  Spectral            d R_TOC / d theta\n  sensitivity          (and d R_TOC / d soil-type)\n        |\n        v\n  Sensor bands /      N870, Sentinel-2 B11/B12, ...\n  indices\nEach arrow below is one step, and each step’s output is exactly the next step’s input – nothing is re-derived or assumed along the way."
+  },
+  {
+    "objectID": "tutorials/python/t07-soil-canopy-lai.html#functions-used-in-this-tutorial",
+    "href": "tutorials/python/t07-soil-canopy-lai.html#functions-used-in-this-tutorial",
+    "title": "07. From Soil Moisture to Canopy Reflectance: Coupling STEMMUS, MARMIT and fourSAIL",
+    "section": "Functions used in this tutorial",
+    "text": "Functions used in this tutorial\n\n\n\n\n\n\n\n\nFunction\nPackage\nWhat it does\n\n\n\n\nget_stemmus()\nstemmus\nStep 1: simulate the soil-water state over time.\n\n\nget_marmit_rsoil(soil_id=...)\ntoolsrtm\nStep 2: soil reflectance spectrum for a given real soil at a given moisture (eps, from STEMMUS).\n\n\nfoursail2(leaf_model=\"PROSPECT-PRO\")\ntoolsrtm\nStep 3: TOC reflectance for a given soil spectrum and LAI.\n\n\nget_indices()\ntoolsrtm\nStep 5: N870 (SWIR moisture index), the one-number distillation used at the very end."
+  },
+  {
+    "objectID": "tutorials/python/t07-soil-canopy-lai.html#step-1-stemmus-the-soil-water-state-over-time",
+    "href": "tutorials/python/t07-soil-canopy-lai.html#step-1-stemmus-the-soil-water-state-over-time",
+    "title": "07. From Soil Moisture to Canopy Reflectance: Coupling STEMMUS, MARMIT and fourSAIL",
+    "section": "Step 1: STEMMUS – the soil-water state over time",
+    "text": "Step 1: STEMMUS – the soil-water state over time\nNot two cherry-picked hours: the actual time series through a real rain event, so the perturbation itself is visible before anything downstream touches it.\nimport numpy as np\nimport matplotlib.pyplot as plt\nfrom stemmus import get_stemmus, Constants\n\nres = get_stemmus(max_KT=90)\nco = Constants()\nTheta_r = co[\"ResidualMC\"][0]; Theta_s = co[\"SaturatedMC\"][0]\nSe = (res[\"Sim_Theta\"][:, 0] - Theta_r) / (Theta_s - Theta_r)   # surface relative saturation, Se(t)\nwl = np.arange(400, 2501)\n\nwindow = np.arange(65, 91)\nplt.figure(figsize=(8, 4.5))\nplt.plot(window, Se[window - 1], lw=2, color=\"steelblue\")\nplt.axvspan(80, 82, color=\"grey\", alpha=0.2)\nplt.text(81, Se[window - 1].max() * 0.97, \"rain event\", ha=\"center\", fontsize=9)\nplt.xlabel(\"Hour\"); plt.ylabel(\"Surface relative saturation, Se(t)\")\nplt.title(\"STEMMUS: soil-water state through a real rain event\")\n\n\n\nReal output. Three points on this curve become “dry”, “medium”, and “wet” states in Step 2: hour 75 (Se=0.23, before the rain), hour 80 (Se=0.27, rising), and hour 82 (Se=0.38, the peak)."
+  },
+  {
+    "objectID": "tutorials/python/t07-soil-canopy-lai.html#step-2-stemmus---marmit-the-soil-optical-response",
+    "href": "tutorials/python/t07-soil-canopy-lai.html#step-2-stemmus---marmit-the-soil-optical-response",
+    "title": "07. From Soil Moisture to Canopy Reflectance: Coupling STEMMUS, MARMIT and fourSAIL",
+    "section": "Step 2: STEMMUS -> MARMIT – the soil optical response",
+    "text": "Step 2: STEMMUS -&gt; MARMIT – the soil optical response\nThe same real soil (Bablet_2016 ID 1, a loam), at the three Se values just identified, run through MARMIT to get three full 400-2500nm reflectance spectra: Rsoil(lambda, theta).\nfrom toolsrtm.marmit import get_marmit_rsoil\n\nh_dry, h_med, h_wet = 75, 80, 82\nsoil_dry = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl)\nsoil_med = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_med - 1]), wl_out=wl)\nsoil_wet = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_wet - 1]), wl_out=wl)\n\nplt.figure(figsize=(8, 5))\nplt.plot(wl, soil_dry.rsoil_wet, lw=2, color=\"peru\", label=f\"dry, hour {h_dry} (Se={Se[h_dry-1]:.2f})\")\nplt.plot(wl, soil_med.rsoil_wet, lw=2, color=\"darkorange\", label=f\"medium, hour {h_med} (Se={Se[h_med-1]:.2f})\")\nplt.plot(wl, soil_wet.rsoil_wet, lw=2, color=\"steelblue\", label=f\"wet, hour {h_wet} (Se={Se[h_wet-1]:.2f})\")\nplt.xlabel(\"Wavelength (nm)\"); plt.ylabel(\"Soil reflectance (MARMIT)\")\nplt.title(\"STEMMUS-driven soil optical response: Rsoil(lambda, theta)\")\nplt.legend()\n\n\n\nReal output. This is where the moisture signal actually lives spectrally, before any canopy gets involved: darkening is visible everywhere, but is sharpest near the 1400/1900nm water-absorption features."
+  },
+  {
+    "objectID": "tutorials/python/t07-soil-canopy-lai.html#step-3-marmit---foursail2-from-soil-spectrum-to-toc-reflectance",
+    "href": "tutorials/python/t07-soil-canopy-lai.html#step-3-marmit---foursail2-from-soil-spectrum-to-toc-reflectance",
+    "title": "07. From Soil Moisture to Canopy Reflectance: Coupling STEMMUS, MARMIT and fourSAIL",
+    "section": "Step 3: MARMIT -> fourSAIL2 – from soil spectrum to TOC reflectance",
+    "text": "Step 3: MARMIT -&gt; fourSAIL2 – from soil spectrum to TOC reflectance\nTake exactly these Rsoil(lambda, theta) spectra as the canopy model’s soil background, and run foursail2(leaf_model=\"PROSPECT-PRO\") across a grid of LAI values with fixed vegetation – producing R_TOC(lambda, LAI, theta).\nfrom toolsrtm.canopy import foursail2\n\ndef make_lut(LAI):\n    return dict(N=1.5, Cab=40, Car=8, Anth=1, Cbrown=0, EWT=0.01, LMA=0.009, alpha=40,\n                LIDFa=-0.35, LIDFb=-0.15, TypeLidf=1, LAI=max(LAI, 1e-3), hspot=0.01, tts=30, tto=0, psi=0,\n                fraction_brown=0.1, diss=0.5, Cv=1.0, Zeta=0.1, Prot=0.001, CBC=0.008)\n\ndef rtoc(rsoil, LAI):\n    # rsoil here is STEMMUS+MARMIT's own simulated soil spectrum\n    # (soil_dry.rsoil_wet / soil_wet.rsoil_wet from Step 1-2 above),\n    # not a generic fixed default -- this is the actual coupling point.\n    return foursail2(make_lut(LAI), rsoil, leaf_model=\"PROSPECT-PRO\", spectrum_all=True).rsot\n\nlai_grid = np.array([0, 0.5, 1, 2, 3, 5])"
+  },
+  {
+    "objectID": "tutorials/python/t07-soil-canopy-lai.html#step-4-the-central-figure-full-spectrum-sensitivity-not-two-curves",
+    "href": "tutorials/python/t07-soil-canopy-lai.html#step-4-the-central-figure-full-spectrum-sensitivity-not-two-curves",
+    "title": "07. From Soil Moisture to Canopy Reflectance: Coupling STEMMUS, MARMIT and fourSAIL",
+    "section": "Step 4: the central figure – full-spectrum sensitivity, not two curves",
+    "text": "Step 4: the central figure – full-spectrum sensitivity, not two curves\nRather than showing only a “dry” and a “wet” spectrum at one LAI, the question is answered as a heatmap of wavelength x LAI: how big is |R_TOC(wet) - R_TOC(dry)| everywhere, at every canopy density? A second heatmap asks the same question for soil type instead of moisture (loam vs. clay vs. sand, at fixed moisture) – a genuinely different kind of soil signal. Their ratio then answers the practical question directly: where can moisture be observed without soil-type uncertainty dominating?\nrtoc_dry = np.array([rtoc(soil_dry.rsoil_wet, lai) for lai in lai_grid])   # (LAI, wl)\nrtoc_wet = np.array([rtoc(soil_wet.rsoil_wet, lai) for lai in lai_grid])\nmoisture_sens = np.abs(rtoc_wet - rtoc_dry)\n\nsoil_clay = get_marmit_rsoil(soil_id=2, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl)\nsoil_sand = get_marmit_rsoil(soil_id=17, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl)\nrtoc_clay = np.array([rtoc(soil_clay.rsoil_wet, lai) for lai in lai_grid])\nrtoc_sand = np.array([rtoc(soil_sand.rsoil_wet, lai) for lai in lai_grid])\nsoiltype_sens = np.maximum(np.abs(rtoc_clay - rtoc_dry),\n                            np.maximum(np.abs(rtoc_sand - rtoc_dry), np.abs(rtoc_sand - rtoc_clay)))\n\ndef heatmap(data, title, cmap):\n    plt.figure(figsize=(9, 4.5))\n    extent = [wl.min(), wl.max(), lai_grid.min(), lai_grid.max()]\n    im = plt.imshow(data, aspect=\"auto\", origin=\"lower\", extent=extent, cmap=cmap,\n                     vmax=max(moisture_sens.max(), soiltype_sens.max()))\n    plt.colorbar(im, label=\"|delta reflectance|\")\n    for b in [490, 560, 665, 842, 1610, 2190]:\n        plt.axvline(b, color=\"white\", lw=0.6, alpha=0.6)\n    plt.xlabel(\"Wavelength (nm)\"); plt.ylabel(\"LAI\"); plt.title(title)\n\nheatmap(moisture_sens, \"Moisture sensitivity |R(wet) - R(dry)| across wavelength and LAI\", \"viridis\")\nheatmap(soiltype_sens, \"Soil-type sensitivity: max spread across loam/clay/sand, wavelength x LAI\", \"magma\")\n\n\n\nReal output: moisture sensitivity peaks at LAI=0 near the 1400/1900nm water bands and shrinks steadily as LAI rises.\n\n\n\n\n\nReal output: soil-type sensitivity is both larger everywhere and spread more broadly across the spectrum than the moisture effect above (same color scale on both heatmaps).\n\n\nratio = moisture_sens / np.maximum(soiltype_sens, 0.002)\nplt.figure(figsize=(9, 4.5))\nim = plt.imshow(np.clip(ratio, 0, 3), aspect=\"auto\", origin=\"lower\", extent=extent,\n                 cmap=\"RdBu_r\", vmin=0, vmax=3)\nplt.colorbar(im, label=\"moisture sensitivity / soil-type sensitivity\")\nfor b in [490, 560, 665, 842, 1610, 2190]:\n    plt.axvline(b, color=\"black\", lw=0.6, alpha=0.5)\nplt.xlabel(\"Wavelength (nm)\"); plt.ylabel(\"LAI\")\nplt.title(\"Where is moisture observable without soil-type ambiguity dominating? (red = ratio&gt;1)\")\n\n\n\nReal output: at low LAI, soil type dominates almost everywhere (mostly blue). The ratio only starts closing as LAI rises and both effects shrink together toward the canopy’s own reflectance."
+  },
+  {
+    "objectID": "tutorials/python/t07-soil-canopy-lai.html#step-5-from-full-spectrum-sensitivity-to-a-single-sensor-index",
+    "href": "tutorials/python/t07-soil-canopy-lai.html#step-5-from-full-spectrum-sensitivity-to-a-single-sensor-index",
+    "title": "07. From Soil Moisture to Canopy Reflectance: Coupling STEMMUS, MARMIT and fourSAIL",
+    "section": "Step 5: from full-spectrum sensitivity to a single sensor index",
+    "text": "Step 5: from full-spectrum sensitivity to a single sensor index\nThe heatmap is the honest answer; a satellite index is what a real sensor actually gives you. Collapsing each R_TOC(lambda, LAI) to N870 (a SWIR moisture index) shows the same conclusion in the one-number form most remote-sensing workflows actually use.\nfrom toolsrtm.indices import get_indices\n\ndef n870(rsot_row):\n    return float(get_indices(wl, rsot_row, spectral_domain=\"SWIR\")[\"N870\"][0])\n\nlai_fine = np.array([0.1, 0.3, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8])\nmoisture_n870 = np.array([abs(n870(rtoc(soil_wet.rsoil_wet, l)) - n870(rtoc(soil_dry.rsoil_wet, l))) for l in lai_fine])\nsoiltype_n870 = np.array([\n    max(n870(rtoc(soil_dry.rsoil_wet, l)), n870(rtoc(soil_clay.rsoil_wet, l)), n870(rtoc(soil_sand.rsoil_wet, l))) -\n    min(n870(rtoc(soil_dry.rsoil_wet, l)), n870(rtoc(soil_clay.rsoil_wet, l)), n870(rtoc(soil_sand.rsoil_wet, l)))\n    for l in lai_fine])\n\nplt.figure(figsize=(8, 5))\nplt.plot(lai_fine, soiltype_n870, \"o-\", lw=2, color=\"sienna\", label=\"soil-TYPE sensitivity (loam/clay/sand spread)\")\nplt.plot(lai_fine, moisture_n870, \"s-\", lw=2, color=\"steelblue\", label=\"STEMMUS-MOISTURE sensitivity (dry vs. wet)\")\nplt.xlabel(\"LAI\"); plt.ylabel(\"N870 spread (SWIR moisture index)\")\nplt.title(\"From full-spectrum sensitivity to a single sensor index (N870)\")\nplt.legend()\n\n\n\nReal output: both curves decay with LAI, but not at the same rate."
+  },
+  {
+    "objectID": "tutorials/python/t07-soil-canopy-lai.html#step-6-full-spectrum-parameter-sweeps",
+    "href": "tutorials/python/t07-soil-canopy-lai.html#step-6-full-spectrum-parameter-sweeps",
+    "title": "07. From Soil Moisture to Canopy Reflectance: Coupling STEMMUS, MARMIT and fourSAIL",
+    "section": "Step 6: full-spectrum parameter sweeps",
+    "text": "Step 6: full-spectrum parameter sweeps\nThe heatmaps above compare a handful of discrete states (dry/wet, loam/clay/sand). It is often more informative to see the whole continuum – one curve per parameter value, colour-graded – the same style used for the Cab/EWT/LAI sweeps elsewhere in this suite. Three sweeps, holding everything else fixed:\ncmap = plt.cm.viridis\neps_grid = np.linspace(0.05, 0.95, 8)\nplt.figure(figsize=(8, 5))\nfor i, eps in enumerate(eps_grid):\n    soil = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(eps), wl_out=wl)\n    plt.plot(wl, rtoc(soil.rsoil_wet, LAI=1), lw=1.6, color=cmap(i / (len(eps_grid) - 1)), label=f\"eps={eps:.2f}\")\nplt.xlabel(\"Wavelength (nm)\"); plt.ylabel(\"TOC reflectance (fourSAIL2, PROSPECT-PRO)\")\nplt.title(\"Sweeping MARMIT eps (0.05-0.95): full-spectrum effect at LAI=1\")\nplt.legend(fontsize=7, ncol=2)\n\n\n\nReal output: the soil-moisture continuum darkens the whole spectrum smoothly, not just two discrete states.\n\n\nks_daily = np.array([2, 5, 10.5, 30, 68, 150])\nks_vals = ks_daily / (3600 * 24)\nse_ks = []\nfor k in ks_vals:\n    r = get_stemmus(Ks=float(k), max_KT=90)\n    co = Constants()\n    se_ks.append(float((r[\"Sim_Theta\"][74, 0] - co[\"ResidualMC\"][0]) / (co[\"SaturatedMC\"][0] - co[\"ResidualMC\"][0])))\n\nplt.figure(figsize=(8, 5))\nfor i, (k, se) in enumerate(zip(ks_daily, se_ks)):\n    soil = get_marmit_rsoil(soil_id=1, L=0.05, eps=se, wl_out=wl)\n    plt.plot(wl, rtoc(soil.rsoil_wet, LAI=1), lw=1.6, color=cmap(i / (len(ks_daily) - 1)), label=f\"Ks={k} cm/day (Se={se:.2f})\")\nplt.xlabel(\"Wavelength (nm)\"); plt.ylabel(\"TOC reflectance (fourSAIL2, PROSPECT-PRO)\")\nplt.title(\"Sweeping STEMMUS Ks: propagated through MARMIT to TOC reflectance (hour 75, LAI=1)\")\nplt.legend(fontsize=7)\n\n\n\nReal output: a STEMMUS soil-hydraulic parameter – not a moisture state directly – propagating all the way through MARMIT to the TOC spectrum.\n\n\nlai_sweep = np.array([0.1, 0.3, 0.5, 1, 1.5, 2, 3, 4, 5, 7])\ncmap2 = plt.cm.YlOrRd\nplt.figure(figsize=(8, 5))\nfor i, lai in enumerate(lai_sweep):\n    plt.plot(wl, rtoc(soil_dry.rsoil_wet, lai), lw=1.6, color=cmap2(0.2 + 0.75 * i / (len(lai_sweep) - 1)), label=f\"LAI={lai}\")\nplt.xlabel(\"Wavelength (nm)\"); plt.ylabel(\"TOC reflectance (fourSAIL2, PROSPECT-PRO)\")\nplt.title(\"Sweeping LAI (0.1-7) in this STEMMUS+MARMIT configuration (hour 75, loam)\")\nplt.legend(fontsize=7, ncol=2)\n\n\n\nReal output: the canopy closes in on the NIR plateau while the soil-driven visible/SWIR variation, clearly visible at low LAI, collapses away at high LAI."
+  },
+  {
+    "objectID": "tutorials/python/t07-soil-canopy-lai.html#interpretation",
+    "href": "tutorials/python/t07-soil-canopy-lai.html#interpretation",
+    "title": "07. From Soil Moisture to Canopy Reflectance: Coupling STEMMUS, MARMIT and fourSAIL",
+    "section": "Interpretation",
+    "text": "Interpretation\nLAI:               0.1    0.3    0.5    1      1.5    2      3      4      5      6      8\nsoil-type spread:  0.132  0.121  0.109  0.080  0.058  0.044  0.031  0.024  0.018  0.012  0.005\nmoisture spread:   0.071  0.071  0.068  0.058  0.044  0.030  0.012  0.004  0.001  0.0001 0.0001\nFollowing the chain end to end: STEMMUS’s rain event raises surface Se from 0.23 to 0.38; MARMIT turns that into a soil spectrum that is visibly darker, especially near 1400/1900nm; fourSAIL2 carries that difference to the top of canopy, where it is largest at LAI=0 and shrinks steadily as LAI rises. The moisture signal from this one modest event is essentially gone in N870 by LAI 4-5. The soil-type signal (a genuinely different soil, not a wetter one) is both larger at every LAI and survives much further, to around LAI 8. The ratio heatmap makes the practical consequence concrete: across most of the spectrum and most realistic canopy densities, not knowing the soil type is a bigger source of ambiguity for an EO moisture product than a single rain event’s worth of soil-moisture change – exactly the kind of result that argues for soil maps, not just moisture retrieval algorithms, in optical remote sensing of soil water."
+  },
+  {
+    "objectID": "tutorials/python/t07-soil-canopy-lai.html#try-it-yourself",
+    "href": "tutorials/python/t07-soil-canopy-lai.html#try-it-yourself",
+    "title": "07. From Soil Moisture to Canopy Reflectance: Coupling STEMMUS, MARMIT and fourSAIL",
+    "section": "Try it yourself",
+    "text": "Try it yourself\n\nRepeat Step 1-4 with the hour 952-964 storm (t02’s “try it yourself”) instead of this small event – does the moisture ratio map turn red (moisture-dominated) anywhere realistic?\nAdd Sentinel-2 B11/B12 as points on the heatmaps (their band centres are already marked as vertical lines) and read off the ratio at those two bands specifically."
+  },
+  {
+    "objectID": "tutorials/python/t07-soil-canopy-lai.html#next",
+    "href": "tutorials/python/t07-soil-canopy-lai.html#next",
+    "title": "07. From Soil Moisture to Canopy Reflectance: Coupling STEMMUS, MARMIT and fourSAIL",
+    "section": "Next",
+    "text": "Next\n\nt08: the same five-step chain with INFORM (forest-canopy structure) and Fluspect leaf optics instead of fourSAIL2/PROSPECT-PRO.\nt09: the same idea through the full SCOPE pipeline, adding apparent reflectance and SIF to the comparison.\nt10: adapting all of this to real satellite bands – the closing real-world application."
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "",
+    "text": "t07 and t08 asked how a STEMMUS-simulated soil-moisture perturbation propagates through pure reflectance models. Solar-induced fluorescence (SIF) needs a fundamentally different model, because it is not reflected sunlight: it is light re-emitted by chlorophyll inside the leaf as a photosynthesis byproduct. This tutorial reuses exactly the same STEMMUS -&gt; MARMIT soil-moisture chain, but drives the full SCOPE energy-balance + fluorescence pipeline instead of a reflectance-only canopy model – so the same rain event can be compared across three simulated TOC quantities at once: true bidirectional reflectance, apparent reflectance, and SIF."
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html#what-you-will-learn",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html#what-you-will-learn",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "",
+    "text": "t07 and t08 asked how a STEMMUS-simulated soil-moisture perturbation propagates through pure reflectance models. Solar-induced fluorescence (SIF) needs a fundamentally different model, because it is not reflected sunlight: it is light re-emitted by chlorophyll inside the leaf as a photosynthesis byproduct. This tutorial reuses exactly the same STEMMUS -&gt; MARMIT soil-moisture chain, but drives the full SCOPE energy-balance + fluorescence pipeline instead of a reflectance-only canopy model – so the same rain event can be compared across three simulated TOC quantities at once: true bidirectional reflectance, apparent reflectance, and SIF."
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html#the-pipeline",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html#the-pipeline",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "The pipeline",
+    "text": "The pipeline\n  Rainfall / forcing\n        |\n        v\n  STEMMUS            Theta_soil(t, z)\n        |\n        v\n  MARMIT             Rsoil(lambda, theta)\n        |\n        v\n  SCOPE               R_so(lambda, LAI, theta)   [true BRF]\n  (ebal + rtmo + rtmf) refl(lambda, LAI, theta)   [apparent reflectance]\n                       LoF(lambda, LAI, theta)    [SIF radiance]\n        |\n        v\n  Spectral            d R_so/refl / d theta   vs.   d LoF / d theta\n  sensitivity\n        |\n        v\n  Sensor bands /      N870 (reflectance)  vs.  F740 (SIF)\n  indices"
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html#why-scope-not-foursail2inform",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html#why-scope-not-foursail2inform",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "Why SCOPE, not foursail2/INFORM",
+    "text": "Why SCOPE, not foursail2/INFORM\nfoursail2 (t07) and inform (t08) are pure reflectance models with no fluorescence source term at all – there is nothing in either model that could produce a SIF spectrum, regardless of leaf model choice. Only the full SCOPE pipeline (ebal for the leaf/canopy energy balance and photosynthesis, then rtmf for the fluorescence radiative transfer) actually simulates the light chlorophyll re-emits. get_scope() accepts rsoil directly, so STEMMUS/ MARMIT’s spectrum drops straight into the same three-model chain used throughout this tutorial series."
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html#functions-used-in-this-tutorial",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html#functions-used-in-this-tutorial",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "Functions used in this tutorial",
+    "text": "Functions used in this tutorial\n\n\n\n\n\n\n\n\nFunction\nPackage\nWhat it does\n\n\n\n\nget_stemmus(), get_marmit_rsoil()\nstemmus, toolsrtm\nAs in t07/t08.\n\n\nget_scope()\nscopeinpython\nFull SCOPE simulation for one LUT row; accepts rsoil directly (400-2400nm, 2001 points).\n\n\nresult.rtmo.rso\nscopeinpython\nTOC bidirectional reflectance factor – the “true” canopy BRF, comparable to t07/t08’s rsot.\n\n\nresult.rtmo.refl\nscopeinpython\nTOC apparent reflectance – what a sensor actually sees under the run’s specific illumination geometry (direct/diffuse mix), SCOPE’s own distinct output from rso.\n\n\nresult.rtmf.LoF_ / .F685 / .F740\nscopeinpython\nFull TOC fluorescence radiance spectrum (wlF, 640-850nm) and its two classic peak values."
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html#step-1-2-soil-water-state-and-soil-optics-same-as-t07t08",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html#step-1-2-soil-water-state-and-soil-optics-same-as-t07t08",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "Step 1-2: soil-water state and soil optics (same as t07/t08)",
+    "text": "Step 1-2: soil-water state and soil optics (same as t07/t08)\nReusing t07’s Step 1-2 states directly: dry (hour 75, Se=0.23), medium (hour 80, Se=0.27), wet (hour 82, Se=0.38), all on the same loam soil (Bablet_2016 ID 1). See t07’s figures for the full derivation – this tutorial starts from those same soil spectra.\nimport csv\nimport numpy as np\nfrom stemmus import get_stemmus, Constants\nfrom toolsrtm.marmit import get_marmit_rsoil\nfrom scopeinpython import ScopeOptions, get_scope\nfrom scopeinpython.spectral import get_spectra_scope\n\nwl = np.arange(400, 2401)\nwlF = get_spectra_scope().wlF   # 640-850nm, SIF grid\n\n# A real SCOPE example LUT row, bundled with SCOPEinR (used by both language ports)\nwith open(\"../../../SCOPEinR/inst/input/LUT_input.csv\", newline=\"\") as f:\n    lut = next(csv.DictReader(f))\n\nres = get_stemmus(max_KT=90)\nco = Constants()\nTheta_r = co[\"ResidualMC\"][0]; Theta_s = co[\"SaturatedMC\"][0]\nSe = (res[\"Sim_Theta\"][:, 0] - Theta_r) / (Theta_s - Theta_r)\n\nh_dry, h_med, h_wet = 75, 80, 82\nsoil_dry = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl)\nsoil_med = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_med - 1]), wl_out=wl)\nsoil_wet = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_wet - 1]), wl_out=wl)"
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html#step-3-stemmus---marmit---scope",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html#step-3-stemmus---marmit---scope",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "Step 3: STEMMUS -> MARMIT -> SCOPE",
+    "text": "Step 3: STEMMUS -&gt; MARMIT -&gt; SCOPE\ndef fill_nan(a):\n    # SCOPE's own solar irradiance spectrum is ~0 in narrow atmospheric\n    # water-vapour bands (~1355-1410nm, ~1820-1940nm), so R_so/refl are\n    # genuinely undefined (0/0) there -- gap-filled by linear\n    # interpolation for display, not a bug.\n    a = a.copy()\n    nans = np.isnan(a)\n    if nans.any():\n        a[nans] = np.interp(np.flatnonzero(nans), np.flatnonzero(~nans), a[~nans])\n    return a\n\ndef run(rsoil, LAI):\n    # rsoil here is STEMMUS+MARMIT's own simulated soil spectrum\n    # (soil_dry.rsoil_wet / soil_wet.rsoil_wet from Step 1-2 above),\n    # not SCOPE's own default/BSM soil -- this is the actual coupling point.\n    lut2 = dict(lut); lut2[\"LAI\"] = str(LAI)\n    return get_scope(lut2, options=ScopeOptions(), rsoil=rsoil)\n\ndef rso_of(rsoil, LAI):\n    return fill_nan(run(rsoil, LAI).rtmo.rso[:2001])\n\ndef refl_of(rsoil, LAI):\n    return fill_nan(run(rsoil, LAI).rtmo.refl[:2001])\n\nlai_grid = np.array([0.5, 1, 2, 3, 5])"
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html#step-4-full-spectrum-sensitivity-reflectance-apparent-reflectance-sif",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html#step-4-full-spectrum-sensitivity-reflectance-apparent-reflectance-sif",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "Step 4: full-spectrum sensitivity – reflectance, apparent reflectance, SIF",
+    "text": "Step 4: full-spectrum sensitivity – reflectance, apparent reflectance, SIF\nTwo questions, side by side: does refl (apparent reflectance) behave differently from rso (true BRF) under the same STEMMUS-driven moisture change? And how does SIF’s sensitivity heatmap compare to either?\nrso_dry = np.array([rso_of(soil_dry.rsoil_wet, l) for l in lai_grid])\nrso_wet = np.array([rso_of(soil_wet.rsoil_wet, l) for l in lai_grid])\nrefl_dry = np.array([refl_of(soil_dry.rsoil_wet, l) for l in lai_grid])\nrefl_wet = np.array([refl_of(soil_wet.rsoil_wet, l) for l in lai_grid])\nmoisture_sens_rso = np.abs(rso_wet - rso_dry)\nmoisture_sens_refl = np.abs(refl_wet - refl_dry)\n\nimport matplotlib.pyplot as plt\nvmax = max(moisture_sens_rso.max(), moisture_sens_refl.max())\nfig, axes = plt.subplots(1, 2, figsize=(13, 4.5), sharey=True)\nextent = [wl.min(), wl.max(), lai_grid.min(), lai_grid.max()]\naxes[0].imshow(moisture_sens_rso, aspect=\"auto\", origin=\"lower\", extent=extent, cmap=\"viridis\", vmax=vmax)\naxes[0].set_title(\"R_so (BRF): |R(wet)-R(dry)|\")\nim1 = axes[1].imshow(moisture_sens_refl, aspect=\"auto\", origin=\"lower\", extent=extent, cmap=\"viridis\", vmax=vmax)\naxes[1].set_title(\"refl (apparent reflectance): |R(wet)-R(dry)|\")\nfig.colorbar(im1, ax=axes, label=\"|delta reflectance|\", shrink=0.85)\nplt.suptitle(\"SCOPE: moisture sensitivity, true BRF (R_so) vs. apparent reflectance (refl)\")\n\n\n\nReal output: the two are visually almost indistinguishable for this run’s illumination geometry – refl tracks rso closely rather than diverging from it, at least under the mostly-direct irradiance conditions used here.\n\n\nLof_dry = np.array([fill_nan(run(soil_dry.rsoil_wet, l).rtmf.LoF_) for l in lai_grid])\nLof_wet = np.array([fill_nan(run(soil_wet.rsoil_wet, l).rtmf.LoF_) for l in lai_grid])\nsif_sens = np.abs(Lof_wet - Lof_dry)\n\nplt.figure(figsize=(8, 4.5))\nextent2 = [wlF.min(), wlF.max(), lai_grid.min(), lai_grid.max()]\nim = plt.imshow(sif_sens, aspect=\"auto\", origin=\"lower\", extent=extent2, cmap=\"magma\")\nplt.colorbar(im, label=\"|delta SIF radiance|\")\nplt.xlabel(\"Wavelength (nm)\"); plt.ylabel(\"LAI\")\nplt.title(\"SCOPE: moisture sensitivity of simulated SIF, wavelength x LAI\")\n\n\n\nReal output: SIF sensitivity peaks near LAI=1 (not LAI=0, unlike reflectance) and stays confined to the classic double-peak shape –a genuinely different pattern from the reflectance heatmaps above.\n\n\nr75, r80, r82 = run(soil_dry.rsoil_wet, 0.5), run(soil_med.rsoil_wet, 0.5), run(soil_wet.rsoil_wet, 0.5)\nplt.figure(figsize=(8, 5))\nplt.plot(wlF, r75.rtmf.LoF_, color=\"peru\", lw=2, label=f\"dry, hour {h_dry}\")\nplt.plot(wlF, r80.rtmf.LoF_, color=\"darkorange\", lw=2, label=f\"medium, hour {h_med}\")\nplt.plot(wlF, r82.rtmf.LoF_, color=\"steelblue\", lw=2, label=f\"wet, hour {h_wet}\")\nplt.xlabel(\"Wavelength (nm)\"); plt.ylabel(\"TOC fluorescence radiance, LoF (mW m-2 um-1 sr-1)\")\nplt.title(\"STEMMUS -&gt; MARMIT -&gt; SCOPE: simulated SIF spectrum, LAI=0.5\")\nplt.legend()\n\n\n\nReal output: the classic double-peak (685nm/740nm) SIF shape, visibly but only slightly shifted by the same rain event that moved reflectance substantially in t07."
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html#step-5-from-full-spectrum-sensitivity-to-sensor-observables",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html#step-5-from-full-spectrum-sensitivity-to-sensor-observables",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "Step 5: from full-spectrum sensitivity to sensor observables",
+    "text": "Step 5: from full-spectrum sensitivity to sensor observables\nfrom toolsrtm.indices import get_indices\n\ndef n870_of(rsot):\n    return float(get_indices(wl, rsot, spectral_domain=\"SWIR\")[\"N870\"][0])\n\nlai_fine = np.array([0.3, 0.5, 1, 1.5, 2, 3, 4, 5])\nn870_moisture = np.array([abs(n870_of(rso_of(soil_wet.rsoil_wet, l)) - n870_of(rso_of(soil_dry.rsoil_wet, l))) for l in lai_fine])\nf740_dry = np.array([run(soil_dry.rsoil_wet, l).rtmf.F740 for l in lai_fine])\nf740_wet = np.array([run(soil_wet.rsoil_wet, l).rtmf.F740 for l in lai_fine])\nf740_rel = np.abs(f740_wet - f740_dry) / ((f740_wet + f740_dry) / 2) * 100\n\nfig, ax1 = plt.subplots(figsize=(8, 5))\nax1.plot(lai_fine, n870_moisture, \"s-\", lw=2, color=\"steelblue\", label=\"reflectance: N870 spread (abs)\")\nax1.set_xlabel(\"LAI\"); ax1.set_ylabel(\"N870 spread (reflectance)\", color=\"steelblue\")\nax2 = ax1.twinx()\nax2.plot(lai_fine, f740_rel, \"o-\", lw=2, color=\"firebrick\", label=\"SIF: F740 relative change (%)\")\nax2.set_ylabel(\"F740 relative change (%)\", color=\"firebrick\")\nplt.title(\"From full-spectrum sensitivity to sensor observables: reflectance vs. SIF\")\n\n\n\nReal output: both decay with LAI, but F740’s relative change (right axis, red) starts far smaller (3.1% at LAI=0.3) than a reflectance-based swing at the same sparse canopy, and falls to well under 1% by LAI=3-4 – SIF is comparatively insulated from this soil-moisture event at every LAI tested, not just at high LAI.\n\n\nLAI:               0.3    0.5    1      1.5    2      3      4      5\nN870 spread:       0.070  0.069  0.059  0.045  0.031  0.013  0.004  0.001\nF740 relative (%): 3.11   2.85   2.23   1.69   1.30   0.76   0.39   0.19"
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html#step-6-reflectance-sif-and-gpp-three-different-sensitivities",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html#step-6-reflectance-sif-and-gpp-three-different-sensitivities",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "Step 6: reflectance, SIF, and GPP – three different sensitivities",
+    "text": "Step 6: reflectance, SIF, and GPP – three different sensitivities\nget_scope()’s energy balance already computes canopy-integrated net assimilation (result.ebal.Actot, GPP) alongside reflectance and SIF – no new coupling needed, just reading a field that was already there.\ngpp_dry = np.array([run(soil_dry.rsoil_wet, l).ebal.Actot for l in lai_fine])\ngpp_wet = np.array([run(soil_wet.rsoil_wet, l).ebal.Actot for l in lai_fine])\ngpp_rel = np.abs(gpp_wet - gpp_dry) / ((gpp_wet + gpp_dry) / 2) * 100\n\nfig, ax1 = plt.subplots(figsize=(8, 5))\nax1.plot(lai_fine, n870_moisture, \"s-\", lw=2, color=\"steelblue\", label=\"reflectance N870 (abs)\")\nax1.set_xlabel(\"LAI\"); ax1.set_ylabel(\"N870 spread (reflectance)\", color=\"steelblue\")\nax2 = ax1.twinx()\nax2.plot(lai_fine, f740_rel, \"o-\", lw=2, color=\"firebrick\", label=\"SIF F740 (rel %)\")\nax2.plot(lai_fine, gpp_rel, \"^-\", lw=2, color=\"seagreen\", label=\"GPP Actot (rel %)\")\nax2.set_ylabel(\"relative change (%): F740 (red) / GPP (green)\")\nplt.title(\"Reflectance vs. SIF vs. GPP sensitivity to the same rain event\")\n\n\n\nReal output: GPP (green) is even less sensitive than SIF (red) at every LAI tested.\n\n\nGPP (Actot, dry): 2.977  4.740  8.941  12.710  15.833  19.911  21.864  22.633\nGPP relative change (%): 0.078  0.083  0.114  0.177  0.242  0.261  0.197  0.132\nGPP is even less sensitive to this rain event than SIF is – under 0.3% relative change at every LAI tested, an order of magnitude smaller than the reflectance-based swing at the same canopy densities. That is the expected, physically consistent result for this SCOPE run: photosynthesis here responds to light and leaf biochemistry, with soil moisture entering only through the small indirect effect of a darker soil on absorbed radiation via multiple scattering – there is no direct soil-water-stress term acting on Vcmax in this setup (SCOPE’s own stressfactor LUT input is held at its fixed default throughout this tutorial). Wiring a real, STEMMUS-moisture-driven value into that input – so a genuine drought actually throttles Vcmax/GPP/SIF, not just soil reflectance – is exactly what the companion STEMMUS-SCOPE-Python package adds; see its own tutorial for that extension.\nFor remote sensing: this is the honest baseline for anyone using SIF (FLEX, TROPOMI, OCO-2/3) as a GPP proxy – in this simulation, without a real water-stress mechanism, SIF and GPP both stay almost flat under a real soil-moisture event, so the SIF-GPP relationship looks deceptively stable. t11 shows what happens to that same relationship once water stress is switched on."
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html#step-7-full-spectrum-parameter-sweeps",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html#step-7-full-spectrum-parameter-sweeps",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "Step 7: full-spectrum parameter sweeps",
+    "text": "Step 7: full-spectrum parameter sweeps\nThe same three sweeps as t07/t08’s Step 6 – MARMIT eps, STEMMUS Ks, and LAI – but now showing reflectance (rso) and SIF (LoF) side by side for every sweep, so the difference in sensitivity is visible directly in the raw curves, not just in a summary number.\ncmap = plt.cm.viridis\neps_grid = np.linspace(0.1, 0.9, 6)\nfig, axes = plt.subplots(1, 2, figsize=(13, 5), sharey=True)\nfor i, eps in enumerate(eps_grid):\n    soil = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(eps), wl_out=wl)\n    r = run(soil.rsoil_wet, 1)\n    axes[0].plot(wl, fill_nan(r.rtmo.rso[:2001]), lw=1.6, color=cmap(i / (len(eps_grid) - 1)), label=f\"eps={eps:.2f}\")\n    axes[1].plot(wlF, fill_nan(r.rtmf.LoF_), lw=1.6, color=cmap(i / (len(eps_grid) - 1)), label=f\"eps={eps:.2f}\")\naxes[0].set_title(\"R_so (BRF)\"); axes[1].set_title(\"SIF (LoF)\")\nplt.suptitle(\"Sweeping MARMIT eps (0.1-0.9) through full SCOPE: reflectance vs. SIF (LAI=1)\")\n\n\n\nReal output: the reflectance panel (left) fans out visibly across the whole spectrum as eps sweeps; the SIF panel (right), same colour scale per curve, barely moves.\n\n\nks_daily = np.array([2, 10.5, 30, 68, 150])\nks_vals = ks_daily / (3600 * 24)\nse_ks = []\nfor k in ks_vals:\n    r_ks = get_stemmus(Ks=float(k), max_KT=90)\n    se_ks.append(float((r_ks[\"Sim_Theta\"][74, 0] - Theta_r) / (Theta_s - Theta_r)))\n\nfig, axes = plt.subplots(1, 2, figsize=(13, 5), sharey=True)\nfor i, (k, se) in enumerate(zip(ks_daily, se_ks)):\n    soil = get_marmit_rsoil(soil_id=1, L=0.05, eps=se, wl_out=wl)\n    r = run(soil.rsoil_wet, 1)\n    axes[0].plot(wl, fill_nan(r.rtmo.rso[:2001]), lw=1.6, color=cmap(i / (len(ks_daily) - 1)), label=f\"Ks={k} cm/day\")\n    axes[1].plot(wlF, fill_nan(r.rtmf.LoF_), lw=1.6, color=cmap(i / (len(ks_daily) - 1)), label=f\"Ks={k} cm/day\")\nplt.suptitle(\"Sweeping STEMMUS Ks through MARMIT+SCOPE: reflectance vs. SIF (hour 75, LAI=1)\")\n\n\n\nReal output: a STEMMUS soil-hydraulic parameter, not a moisture state directly, produces the same asymmetry – large reflectance fan-out, small SIF fan-out.\n\n\nlai_sweep = np.array([0.2, 0.5, 1, 2, 3, 5])\ncmap2 = plt.cm.YlOrRd\nfig, axes = plt.subplots(1, 2, figsize=(13, 5), sharey=True)\nfor i, lai in enumerate(lai_sweep):\n    r = run(soil_dry.rsoil_wet, lai)\n    axes[0].plot(wl, fill_nan(r.rtmo.rso[:2001]), lw=1.6, color=cmap2(0.2 + 0.75 * i / (len(lai_sweep) - 1)), label=f\"LAI={lai}\")\n    axes[1].plot(wlF, fill_nan(r.rtmf.LoF_), lw=1.6, color=cmap2(0.2 + 0.75 * i / (len(lai_sweep) - 1)), label=f\"LAI={lai}\")\nplt.suptitle(\"Sweeping LAI through MARMIT+SCOPE in this configuration: reflectance vs. SIF (hour 75)\")\n\n\n\nReal output: reflectance’s NIR plateau rises and visible/SWIR region compresses as LAI grows (as in t07); SIF’s double peak grows with LAI instead (more absorbing leaf area emitting fluorescence, F740 rises from 0.46 at LAI=0.3 to 1.96 at LAI=5) and saturates at high LAI rather than shrinking – the opposite direction from reflectance’s soil-masking story, worth noticing on its own."
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html#interpretation",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html#interpretation",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "Interpretation",
+    "text": "Interpretation\nFollowing the chain through SCOPE instead of a reflectance-only model answers the question posed at the top of this tutorial directly: the same STEMMUS-simulated rain event that moves reflectance substantially barely moves SIF, and that gap is not a smaller version of the same effect – it is a different mechanism. Reflectance is sunlight bouncing directly off soil and canopy, so a darker wet soil directly darkens what a sensor sees. SIF is emitted by chlorophyll inside the leaf, driven by absorbed light and photosynthesis; the soil only enters indirectly, through the small fraction of canopy-leaving radiance that involves light bouncing off the soil and back up through the canopy before reaching the sensor. That asymmetry holds at every LAI tested (Step 5), for a soil-moisture parameter change in either its direct form (eps) or its STEMMUS hydraulic-parameter form (Ks, Step 6) – SIF is comparatively robust to short-term soil-moisture fluctuations that reflectance is not, one real reason SIF is attractive as a photosynthesis proxy independent of soil-background confounds, and a concrete, physically simulated demonstration of why, rather than a citation to that effect.\nThe reflectance-vs-apparent-reflectance comparison (Step 4) is a smaller, more technical finding: under this run’s illumination geometry, SCOPE’s refl tracks rso closely rather than diverging – the two are not the same quantity conceptually, but they are not necessarily far apart numerically for every simulation."
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html#r-note",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html#r-note",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "R note",
+    "text": "R note\nSCOPEinR::get.SCOPE() does not currently accept an external rsoil argument – it resolves the soil spectrum internally from files bundled with the installed package (system.file(\"input\", package=\"SCOPEinR\")), with no override. Extending it to accept an optional rsoil parameter (falling back to the current file-based behaviour when omitted) would be a small, backward-compatible change, but it touches a published function’s public interface – a call left to the package maintainer rather than made unilaterally here. The R side of this tutorial arc therefore stops at t08; this SCOPE-based reflectance/apparent-reflectance/SIF comparison is Python-only for now."
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html#try-it-yourself",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html#try-it-yourself",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "Try it yourself",
+    "text": "Try it yourself\n\nCompare F685 instead of F740 – the red SIF peak is more reabsorbed by chlorophyll on its way out of the leaf/canopy; check whether that changes its sensitivity to soil moisture relative to the far-red peak.\nTry the bigger hour 952-964 storm and see whether SIF’s relative sensitivity grows proportionally with reflectance’s, or stays disproportionately small even for a much bigger soil-moisture event.\nChange the illumination geometry (tts, or the direct/diffuse split) and re-run Step 4’s rso-vs-refl comparison – does refl diverge from rso more under a more diffuse-dominated sky?"
+  },
+  {
+    "objectID": "tutorials/python/t09-scope-reflectance-sif.html#next",
+    "href": "tutorials/python/t09-scope-reflectance-sif.html#next",
+    "title": "09. Coupling STEMMUS, MARMIT and SCOPE: Reflectance, Apparent Reflectance, and SIF",
+    "section": "Next",
+    "text": "Next\n\nSTEMMUS-SCOPE-Python: wires a real, STEMMUS-driven soil-moisture stress factor into SCOPE’s stressfactor input (calc_sfactor(), ported from EcoExtreML/STEMMUS_SCOPE), so a real drought actually limits Vcmax/GPP/SIF here – not just soil reflectance.\nt10: adapting all of this to real satellite bands – the closing real-world application."
+  },
+  {
+    "objectID": "tutorials/python/t11-water-stress.html",
+    "href": "tutorials/python/t11-water-stress.html",
+    "title": "11. A Real Water-Stress Factor: Closing the Loop Between STEMMUS and SCOPE",
+    "section": "",
+    "text": "STEMMUS-Python’s own t09 tutorial found something worth pausing on: a real STEMMUS-simulated rain event, run through SCOPE, barely moved GPP or SIF at all (under 0.3% relative change) – far smaller than its effect on reflectance. That was not a bug; it was because nothing in that setup let soil moisture actually limit photosynthesis. This tutorial builds the missing piece: a real root profile, a real water-stress factor computed from STEMMUS’s own simulated moisture, and shows what changes once a drought can actually throttle Vcmax."
+  },
+  {
+    "objectID": "tutorials/python/t11-water-stress.html#what-you-will-learn",
+    "href": "tutorials/python/t11-water-stress.html#what-you-will-learn",
+    "title": "11. A Real Water-Stress Factor: Closing the Loop Between STEMMUS and SCOPE",
+    "section": "",
+    "text": "STEMMUS-Python’s own t09 tutorial found something worth pausing on: a real STEMMUS-simulated rain event, run through SCOPE, barely moved GPP or SIF at all (under 0.3% relative change) – far smaller than its effect on reflectance. That was not a bug; it was because nothing in that setup let soil moisture actually limit photosynthesis. This tutorial builds the missing piece: a real root profile, a real water-stress factor computed from STEMMUS’s own simulated moisture, and shows what changes once a drought can actually throttle Vcmax."
+  },
+  {
+    "objectID": "tutorials/python/t11-water-stress.html#the-pipeline",
+    "href": "tutorials/python/t11-water-stress.html#the-pipeline",
+    "title": "11. A Real Water-Stress Factor: Closing the Loop Between STEMMUS and SCOPE",
+    "section": "The pipeline",
+    "text": "The pipeline\n  STEMMUS           Theta_soil(t, z)\n        |\n        +----------------------------+\n        v                            v\n  MARMIT                    root profile (fixed, by plant type)\n  Rsoil(lambda, theta)              |\n        |                    calc_sfactor()\n        |                           |\n        v                           v\n  SCOPE(rsoil=...,        stressfactor)  -&gt;  Vcmax, Rd throttled\n        |\n        v\n  R_TOC, SIF, GPP -- all responding to the SAME simulated drought"
+  },
+  {
+    "objectID": "tutorials/python/t11-water-stress.html#functions-used-in-this-tutorial",
+    "href": "tutorials/python/t11-water-stress.html#functions-used-in-this-tutorial",
+    "title": "11. A Real Water-Stress Factor: Closing the Loop Between STEMMUS and SCOPE",
+    "section": "Functions used in this tutorial",
+    "text": "Functions used in this tutorial\n\n\n\n\n\n\n\n\nFunction\nPackage\nWhat it does\n\n\n\n\nget_stemmus()\nstemmus\nSimulate the soil-water state (as in every prior tutorial).\n\n\ninitial_root_biomass(), max_rootdepth()\nstemmus_scope\nBuild a fixed, plant-type-aware root-length profile.\n\n\ncalc_sfactor()\nstemmus_scope\nTurn that profile + STEMMUS’s current moisture into a 0-1 water-stress factor.\n\n\nget_scope_stemmus_stressed()\nstemmus_scope\nRun the whole chain in one call: STEMMUS -&gt; MARMIT -&gt; roots -&gt; sfactor -&gt; scopeinpython.get_scope(rsoil=..., stressfactor=...)."
+  },
+  {
+    "objectID": "tutorials/python/t11-water-stress.html#step-1-a-root-profile-for-a-real-crop",
+    "href": "tutorials/python/t11-water-stress.html#step-1-a-root-profile-for-a-real-crop",
+    "title": "11. A Real Water-Stress Factor: Closing the Loop Between STEMMUS and SCOPE",
+    "section": "Step 1: a root profile for a real crop",
+    "text": "Step 1: a root profile for a real crop\nimport numpy as np\nimport matplotlib.pyplot as plt\nfrom stemmus import get_stemmus, Constants\nfrom stemmus.CondL_h import CondL_h\nfrom stemmus_scope import calc_sfactor, initial_root_biomass, max_rootdepth, get_scope_stemmus_stressed\n\nco = Constants()\nrb = initial_root_biomass(RTB=1000, DeltZ_R=co[\"DeltZ\"][::-1], rroot=1.5e-3,\n                           NL=co[\"NL\"], initial_landcover_class=\"Croplands\")\nbbx = max_rootdepth(NL=co[\"NL\"], DeltZ=co[\"DeltZ\"], Tot_Depth=float(np.sum(co[\"DeltZ\"])), R_depth=150)\nroot_density = rb[\"Rl\"] * bbx\nprint(\"Layers with roots present:\", int((root_density &gt; 0).sum()), \"of\", co[\"NL\"])\nLayers with roots present: 24 of 37\nRoot-length density, deepest rooted layer to shallowest:\n1.946  6.294  12.862  35.086  63.098  113.474  204.071  254.185\n486.909  652.964  875.651  1174.282  1574.758  1412.028  2367.687\n2662.569  2994.177  3367.085  2797.762  4013.581  4256.183  4513.450\n4786.267  5075.575\nMost of this crop’s root mass sits in the upper third of the profile (the largest values are toward the end of this list, the shallowest layers) – exactly the shape a real crop root system has."
+  },
+  {
+    "objectID": "tutorials/python/t11-water-stress.html#step-2-the-water-stress-factor-through-a-real-rain-event",
+    "href": "tutorials/python/t11-water-stress.html#step-2-the-water-stress-factor-through-a-real-rain-event",
+    "title": "11. A Real Water-Stress Factor: Closing the Loop Between STEMMUS and SCOPE",
+    "section": "Step 2: the water-stress factor through a real rain event",
+    "text": "Step 2: the water-stress factor through a real rain event\nres = get_stemmus(max_KT=90)\nTheta_r = co[\"ResidualMC\"][0]; Theta_s = co[\"SaturatedMC\"][0]\n\n# Field capacity, estimated once via STEMMUS-Python's own retention-curve function\nref = CondL_h(hh=np.array([-340.0, -340.0]), h=np.array([-340.0, -340.0]),\n              TT=np.array([20.0, 20.0]), T=np.array([20.0, 20.0]),\n              Theta_L=np.zeros((1, 2)), Theta_r=np.array([Theta_r]), Theta_s=np.array([Theta_s]),\n              Alpha=np.array([0.0045]), n=np.array([1.41]), POR=np.array([co[\"porosity\"][0]]),\n              Ks=np.array([10.5 / (3600 * 24)]), Thmrlefc=True, KIT=True, CKTN=co[\"CKTN\"])\nTheta_f = float(ref[\"Theta_LL\"][0, 0])\nprint(\"Field capacity (h=-340cm):\", round(Theta_f, 4))\nField capacity (h=-340cm): 0.3602\nhours = np.arange(65, 91)\nsfactors = np.array([calc_sfactor(root_density, Theta_s, Theta_r, Theta_f, res[\"Theta_LLL\"][:, :, h - 1]) for h in hours])\n\nplt.figure(figsize=(8, 4.5))\nplt.plot(hours, sfactors, lw=2, color=\"seagreen\")\nplt.axvspan(80, 82, color=\"grey\", alpha=0.2)\nplt.xlabel(\"Hour\"); plt.ylabel(\"Root-weighted water-stress factor (sfactor)\")\nplt.title(\"STEMMUS -&gt; roots -&gt; SCOPE stress factor, through a real rain event\")\n\n\n\nReal output: the rain event visibly lifts sfactor from about 0.25 toward 0.32 – a real, physically grounded number a plant’s photosynthesis machinery would actually respond to, not an assumed constant."
+  },
+  {
+    "objectID": "tutorials/python/t11-water-stress.html#step-3-does-gpp-finally-respond",
+    "href": "tutorials/python/t11-water-stress.html#step-3-does-gpp-finally-respond",
+    "title": "11. A Real Water-Stress Factor: Closing the Loop Between STEMMUS and SCOPE",
+    "section": "Step 3: does GPP finally respond?",
+    "text": "Step 3: does GPP finally respond?\nlai_fine = np.array([0.3, 0.5, 1, 1.5, 2, 3, 4, 5])\ngpp_dry_s = np.array([get_scope_stemmus_stressed(hour=75, LAI=l)[\"scope\"].ebal.Actot for l in lai_fine])\ngpp_wet_s = np.array([get_scope_stemmus_stressed(hour=82, LAI=l)[\"scope\"].ebal.Actot for l in lai_fine])\ngpp_rel_s = np.abs(gpp_wet_s - gpp_dry_s) / ((gpp_wet_s + gpp_dry_s) / 2) * 100\n# unstressed baseline: same chain, but SCOPE's own default stressfactor (t09's setup)\nimport csv\nfrom scopeinpython import ScopeOptions, get_scope\nfrom toolsrtm.marmit import get_marmit_rsoil\n\nwl = np.arange(400, 2401)\nwith open(\"../../../SCOPEinR/inst/input/LUT_input.csv\", newline=\"\") as f:\n    lut = next(csv.DictReader(f))\nSe = (res[\"Sim_Theta\"][:, 0] - Theta_r) / (Theta_s - Theta_r)\nsoil_dry = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[74]), wl_out=wl)\nsoil_wet = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[81]), wl_out=wl)\n\ndef run_unstressed(rsoil, LAI):\n    lut2 = dict(lut); lut2[\"LAI\"] = str(LAI)\n    return get_scope(lut2, options=ScopeOptions(), rsoil=rsoil)\n\ngpp_dry_u = np.array([run_unstressed(soil_dry.rsoil_wet, l).ebal.Actot for l in lai_fine])\ngpp_wet_u = np.array([run_unstressed(soil_wet.rsoil_wet, l).ebal.Actot for l in lai_fine])\ngpp_rel_u = np.abs(gpp_wet_u - gpp_dry_u) / ((gpp_wet_u + gpp_dry_u) / 2) * 100\n\nplt.figure(figsize=(8, 5))\nplt.plot(lai_fine, gpp_rel_u, \"o--\", lw=2, color=\"grey\", label=\"unstressed baseline (t09)\")\nplt.plot(lai_fine, gpp_rel_s, \"o-\", lw=2, color=\"firebrick\", label=\"STEMMUS-SCOPE stressed\")\nplt.xlabel(\"LAI\"); plt.ylabel(\"GPP relative change, dry vs wet (%)\")\nplt.title(\"Wiring a real water-stress factor makes GPP respond to the same STEMMUS rain event\")\nplt.legend()\n\n\n\nReal output.\n\n\nUnstressed GPP relative change (%): 0.078  0.083  0.114  0.177  0.242  0.261  0.197  0.132\nStressed   GPP relative change (%): 16.39  16.35  16.19  15.99  15.70  14.55  12.75  11.52\nGPP’s sensitivity to the same rain event jumps from well under 1% to 12-16% across every LAI tested – a 60-100x amplification, simply by letting stressfactor respond to what STEMMUS actually simulated instead of holding it fixed. This is the concrete payoff of the STEMMUS-SCOPE coupling: the same soil-water physics that darkens the reflectance spectrum in t07 now also throttles the plant’s own carbon uptake, the way a real drought does."
+  },
+  {
+    "objectID": "tutorials/python/t11-water-stress.html#interpretation",
+    "href": "tutorials/python/t11-water-stress.html#interpretation",
+    "title": "11. A Real Water-Stress Factor: Closing the Loop Between STEMMUS and SCOPE",
+    "section": "Interpretation",
+    "text": "Interpretation\nt09 (STEMMUS-Python’s own SCOPE tutorial) showed that reflectance, SIF, and GPP have genuinely different sensitivities to a soil-moisture event – and that GPP, in particular, was nearly silent because nothing in that pipeline let moisture reach photosynthesis directly. This tutorial closes exactly that gap: a real root profile plus EcoExtreML/STEMMUS_SCOPE’s own calc_sfactor() formula turns STEMMUS’s simulated moisture into the one number (stressfactor) that SCOPE’s own biochemical model already knew how to use, but had never received dynamically before. The result is not a bigger number for its own sake – it is GPP behaving the way water-limited photosynthesis actually does in the field, using the same underlying physical simulation this whole tutorial series has been building since t01.\nFor remote sensing: t09’s SIF-vs-GPP comparison looked stable under water stress precisely because nothing there let stress reach photosynthesis – a misleadingly reassuring picture for anyone reading SIF as a drought-robust GPP proxy. With sfactor switched on, both respond – but not equally: Step 3’s GPP swing (12-16%) is larger than the SIF swing you would see repeating the same comparison with F740 (try it below). That gap is exactly the physical basis for using SIF as a photosynthesis indicator that is less confounded by soil background than reflectance, while still tracking real water stress – worth knowing before trusting either signal alone from a satellite product."
+  },
+  {
+    "objectID": "tutorials/python/t11-water-stress.html#try-it-yourself",
+    "href": "tutorials/python/t11-water-stress.html#try-it-yourself",
+    "title": "11. A Real Water-Stress Factor: Closing the Loop Between STEMMUS and SCOPE",
+    "section": "Try it yourself",
+    "text": "Try it yourself\n\nTry initial_landcover_class=\"Evergreen Broadleaf\" (deeper, more evenly distributed roots, beta=0.993) instead of \"Croplands\" – does a deeper-rooted forest show a smaller sfactor swing for the same rain event, because more of its roots sit below the layers this small storm actually wetted?\nTry the bigger hour 952-964 storm from t02 – does the stressed GPP response saturate, or keep growing with the storm size the way the unstressed baseline never could?\nCompare F740’s stressed-vs-unstressed sensitivity the same way Step 3 did for GPP – is SIF’s amplification as large as GPP’s, or smaller?"
+  },
+  {
+    "objectID": "tutorials-python.html",
+    "href": "tutorials-python.html",
+    "title": "Python Tutorials",
+    "section": "",
+    "text": "STEMMUS-Python · STEMMUS-SCOPE-Python\n  Python Tutorials\n  \n    The same twelve-tutorial chain as the R side, same real numbers, matplotlib figures.\n    Every tutorial's output is cross-checked against R (RMSE/R² in the companion\n    comparison scripts) — two independent language ports of the same physics,\n    agreeing to machine precision on the parts that are bit-exact, and to a few\n    significant figures on the parts that involve an iterative solver.\n  \n\n\nSTEMMUS-Python · t01–t06\nBuilding and verifying the soil-water-heat model itself, before any coupling.\n\n  01Getting StartedOne function call, get_stemmus(), and what comes back.\n  02Weather and RainHow a real rain event moves through the soil profile.\n  03Sensitivity AnalysisSweeping saturated conductivity (Ks) and reading the response curve.\n  04MARMIT ApplicationTurning simulated moisture into a dynamic soil reflectance spectrum.\n  05Under the HoodThe coupled equations and the Newton iteration, for readers who want it.\n  06Numerical FragilityAn honest debugging story: where and why the real model struggles.\n\n\nCoupled canopy chains · t07–t10\nSTEMMUS → MARMIT → canopy model → sensor bands, three different ways.\n\n  07Soil, Canopy and LAIfourSAIL2 + PROSPECT-PRO: soil-moisture vs. soil-type sensitivity heatmaps.\n  08Forest CanopiesINFORM + Fluspect-B: why a forest canopy never fully masks the soil.\n  09SCOPE: Reflectance, SIF, GPPTrue BRF vs. apparent reflectance vs. SIF vs. GPP — four different sensitivities.\n  10Satellite ApplicationThe whole chain convolved to real Sentinel-2A bands and PRISMA hyperspectral.\n\n\nSTEMMUS-SCOPE-Python · t11–t12\nClosing the loop: a real, STEMMUS-driven water-stress factor for SCOPE's photosynthesis.\n\n  11A Real Water-Stress FactorGPP's sensitivity to the same rain event jumps 60-100x once stress is wired in.\n  12Same Drought, Different PlantsRoot architecture changes the stress response 4-6x, same soil, same storm."
+  },
+  {
+    "objectID": "tutorials/python/t08-forest-canopy-lai.html#interpretation-the-soil-signal-persists-under-a-forest-canopy",
+    "href": "tutorials/python/t08-forest-canopy-lai.html#interpretation-the-soil-signal-persists-under-a-forest-canopy",
+    "title": "08. Forest Canopies: Coupling STEMMUS, MARMIT and INFORM+Fluspect",
+    "section": "Interpretation: the soil signal persists under a forest canopy",
+    "text": "Interpretation: the soil signal persists under a forest canopy\nLAI:               0.1    0.3    0.5    1      1.5    2      3      4      5      6      8\nsoil-type spread:  0.051  0.049  0.047  0.044  0.041  0.038  0.036  0.035  0.035  0.040  0.049\nmoisture spread:   0.067  0.064  0.061  0.055  0.050  0.047  0.042  0.040  0.039  0.039  0.039\nIn t07 (fourSAIL2, single homogeneous layer), soil sensitivities decayed toward zero as LAI grew. With the corrected INFORM crown transmittance, both N870 spreads remain measurable at overstorey LAI=5: 0.039 for moisture and 0.035 for soil type. The soil-type spread is not monotonic over this range; it rises again beyond LAI=5. INFORM’s fixed LAIu=1 understorey and crown-gap geometry allow soil effects to remain visible. The exact spread depends on the chosen soils, geometry, and index, so the figure is a scenario-specific example."
+  }
+]

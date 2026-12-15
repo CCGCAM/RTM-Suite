@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<title>05. Under the Hood: Equations, State, and Boundary Conditions</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">05. Under the Hood: Equations, State, and
+Boundary Conditions</h1>
+
+
+
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">source</span>(<span class="st">&quot;load_stemmus.R&quot;</span>)</span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>co <span class="ot">&lt;-</span> <span class="fu">Constants</span>()</span></code></pre></div>
+<p>t01-t04 treated STEMMUS as a black box: call
+<code>get.stemmus()</code>, get a time series back. This tutorial is for
+readers who want to know what happens between those two steps. Nothing
+here changes how you use the model – skip it if you don’t need it.</p>
+<div id="the-soil-column-37-layers-38-nodes" class="section level2">
+<h2>The soil column: 37 layers, 38 nodes</h2>
+<p>A 300cm column is discretized into <code>NL = 37</code> layers
+(<code>NN = 38</code> nodes), fine (0.25cm) near the surface and coarse
+(25cm) at depth:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>dz <span class="ot">&lt;-</span> <span class="fu">Dtrmn_Z</span>(<span class="dv">300</span>)</span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="fu">cat</span>(<span class="st">&quot;NL =&quot;</span>, dz<span class="sc">$</span>NL, <span class="st">&quot;| finest layer:&quot;</span>, <span class="fu">min</span>(dz<span class="sc">$</span>DeltZ), <span class="st">&quot;cm | coarsest:&quot;</span>, <span class="fu">max</span>(dz<span class="sc">$</span>DeltZ), <span class="st">&quot;cm</span><span class="sc">\n</span><span class="st">&quot;</span>)</span>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="co">#&gt; NL = 37 | finest layer: 0.25 cm | coarsest: 25 cm</span></span></code></pre></div>
+<p>Every per-layer/per-node array (<code>h</code>, <code>T</code>,
+<code>P_g</code>, <code>Theta_LL</code>, <code>DeltZ</code> itself) is
+ordered <strong>bottom-first</strong>: index 1 is the deepest layer,
+index <code>NL</code> the shallowest (matches the original MATLAB layout
+exactly). <code>Sim_Theta</code>/<code>Sim_Temp</code> (t01-t04’s own
+output) are the one exception – <code>ObservationPoints()</code>
+reverses them to <strong>surface-first</strong> for easier plotting.
+Always check which convention an array uses before indexing it by
+depth.</p>
+</div>
+<div id="three-coupled-equations-solved-by-newton-iteration" class="section level2">
+<h2>Three coupled equations, solved by Newton iteration</h2>
+<table>
+<colgroup>
+<col width="33%" />
+<col width="33%" />
+<col width="33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Equation</th>
+<th>Unknown</th>
+<th>What it represents</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Richards (mass)</td>
+<td><code>h</code> – matric potential (cm)</td>
+<td>Liquid water flow: gravity + potential gradient + root uptake.</td>
+</tr>
+<tr class="even">
+<td>Energy balance</td>
+<td><code>T</code> – temperature (degC)</td>
+<td>Conduction + heat carried by moving water/vapour.</td>
+</tr>
+<tr class="odd">
+<td>Dry-air transport</td>
+<td><code>P_g</code> – soil air pressure (Pa)</td>
+<td>Air displaced by infiltration + pressure-driven vapour
+transport.</td>
+</tr>
+</tbody>
+</table>
+<p>Each is a 1-D PDE, discretized with linear finite elements in space
+and solved implicitly with the Thomas algorithm in time. The three are
+coupled through their coefficients, not solved simultaneously: every
+hourly step runs a <strong>Newton iteration</strong> that solves
+<code>h</code>, then <code>P_g</code>, then <code>T</code> in sequence,
+repeating (up to 30 times) until the solution stabilizes.</p>
+<pre class="text"><code>SOIL2 (moisture, temperature-corrected) -&gt; transport coefficients
+  -&gt; hPARM/h_MAT/h_EQ/h_BC/hh_Solve         (solve h)
+  -&gt; AirPARM/Air_MAT/Air_EQ/Air_BC/Air_Solve (solve P_g)
+  -&gt; EnrgyPARM/Enrgy_MAT/Enrgy_EQ/Enrgy_BC/Enrgy_Solve (solve T)
+  -&gt; converged (max change &lt; 0.001)? if not, repeat</code></pre>
+<p><code>hPARM</code>’s output is computed once per iteration and reused
+by both <code>AirPARM</code> and <code>EnrgyPARM</code> afterward – in
+the original MATLAB this happens through shared global variables; this
+port makes it an explicit function argument instead (a real bug this
+made visible and fixed during porting – see <code>hPARM.R</code>’s own
+docstring).</p>
+</div>
+<div id="the-soil-water-retention-curve" class="section level2">
+<h2>The soil-water retention curve</h2>
+<p><code>CondL_h()</code> (van Genuchten 1980 + Mualem 1976) is what
+turns matric potential into moisture content – the relationship every
+soil parameter in t03 acts through:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>h_test <span class="ot">&lt;-</span> <span class="sc">-</span><span class="dv">10</span><span class="sc">^</span><span class="fu">seq</span>(<span class="dv">0</span>, <span class="dv">5</span>, <span class="at">length.out =</span> <span class="dv">60</span>)</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>theta_at <span class="ot">&lt;-</span> <span class="cf">function</span>(hv) {</span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a>  r <span class="ot">&lt;-</span> <span class="fu">CondL_h</span>(<span class="at">hh =</span> <span class="fu">c</span>(hv, hv), <span class="at">h =</span> <span class="fu">c</span>(hv, hv), <span class="at">TT =</span> <span class="fu">c</span>(<span class="dv">20</span>, <span class="dv">20</span>), <span class="at">T =</span> <span class="fu">c</span>(<span class="dv">20</span>, <span class="dv">20</span>),</span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a>               <span class="at">Theta_L =</span> <span class="fu">matrix</span>(<span class="dv">0</span>, <span class="dv">1</span>, <span class="dv">2</span>), <span class="at">Theta_r =</span> co<span class="sc">$</span>ResidualMC[<span class="dv">1</span>],</span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a>               <span class="at">Theta_s =</span> co<span class="sc">$</span>SaturatedMC[<span class="dv">1</span>], <span class="at">Alpha =</span> co<span class="sc">$</span>Coefficient_Alpha[<span class="dv">1</span>],</span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a>               <span class="at">n =</span> co<span class="sc">$</span>Coefficient_n[<span class="dv">1</span>], <span class="at">POR =</span> co<span class="sc">$</span>porosity[<span class="dv">1</span>],</span>
+<span id="cb4-7"><a href="#cb4-7" tabindex="-1"></a>               <span class="at">Ks =</span> co<span class="sc">$</span>SaturatedK[<span class="dv">1</span>], <span class="at">Thmrlefc =</span> <span class="cn">TRUE</span>, <span class="at">KIT =</span> <span class="cn">TRUE</span>, <span class="at">CKTN =</span> co<span class="sc">$</span>CKTN)</span>
+<span id="cb4-8"><a href="#cb4-8" tabindex="-1"></a>  r<span class="sc">$</span>Theta_LL[<span class="dv">1</span>, <span class="dv">1</span>]</span>
+<span id="cb4-9"><a href="#cb4-9" tabindex="-1"></a>}</span>
+<span id="cb4-10"><a href="#cb4-10" tabindex="-1"></a><span class="fu">plot</span>(<span class="sc">-</span>h_test, <span class="fu">sapply</span>(h_test, theta_at), <span class="at">type =</span> <span class="st">&quot;l&quot;</span>, <span class="at">lwd =</span> <span class="dv">2</span>, <span class="at">col =</span> <span class="st">&quot;steelblue&quot;</span>, <span class="at">log =</span> <span class="st">&quot;x&quot;</span>,</span>
+<span id="cb4-11"><a href="#cb4-11" tabindex="-1"></a>     <span class="at">xlab =</span> <span class="st">&quot;|Matric potential| (cm, log scale)&quot;</span>, <span class="at">ylab =</span> <span class="st">&quot;Liquid moisture content&quot;</span>,</span>
+<span id="cb4-12"><a href="#cb4-12" tabindex="-1"></a>     <span class="at">main =</span> <span class="st">&quot;Van Genuchten retention curve (real reference soil)&quot;</span>)</span></code></pre></div>
+<p><img role="img" aria-label="Van Genuchten water retention curve for the real reference soil, moisture content versus matric potential on a log scale" src="data:image/png;base64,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" alt="Van Genuchten water retention curve for the real reference soil, moisture content versus matric potential on a log scale" /></p>
+<p>This is the same S-shape curve every soil-hydraulics textbook shows:
+nearly flat near saturation (small potential changes barely affect
+moisture when the soil is wet), steep through the middle range, then
+flattening again near the residual moisture content.</p>
+</div>
+<div id="boundary-condition-codes" class="section level2">
+<h2>Boundary-condition codes</h2>
+<p>Each equation needs a top and bottom boundary condition, set once by
+<code>StartInit()</code> as small integer codes:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>si <span class="ot">&lt;-</span> <span class="fu">StartInit</span>(co)</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a><span class="fu">data.frame</span>(</span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>  <span class="at">equation =</span> <span class="fu">c</span>(<span class="st">&quot;Moisture (h)&quot;</span>, <span class="st">&quot;Energy (T)&quot;</span>, <span class="st">&quot;Air pressure (P_g)&quot;</span>),</span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>  <span class="at">top_code =</span> <span class="fu">c</span>(si<span class="sc">$</span>NBCh, si<span class="sc">$</span>NBCT, si<span class="sc">$</span>NBCP),</span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a>  <span class="at">top_meaning =</span> <span class="fu">c</span>(<span class="st">&quot;3 = atmospheric forcing (real weather)&quot;</span>, <span class="st">&quot;1 = specified temperature (measured Ts)&quot;</span>, <span class="st">&quot;3 = atmospheric forcing&quot;</span>),</span>
+<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a>  <span class="at">bottom_code =</span> <span class="fu">c</span>(si<span class="sc">$</span>NBChB, si<span class="sc">$</span>NBCTB, si<span class="sc">$</span>NBCPB),</span>
+<span id="cb5-7"><a href="#cb5-7" tabindex="-1"></a>  <span class="at">bottom_meaning =</span> <span class="fu">c</span>(<span class="st">&quot;2 = specified flux (BChB=0, no-flow)&quot;</span>, <span class="st">&quot;1 = specified temperature (fixed 19.8degC)&quot;</span>, <span class="st">&quot;2 = escape&quot;</span>)</span>
+<span id="cb5-8"><a href="#cb5-8" tabindex="-1"></a>)</span>
+<span id="cb5-9"><a href="#cb5-9" tabindex="-1"></a><span class="co">#&gt;             equation top_code                             top_meaning</span></span>
+<span id="cb5-10"><a href="#cb5-10" tabindex="-1"></a><span class="co">#&gt; 1       Moisture (h)        3  3 = atmospheric forcing (real weather)</span></span>
+<span id="cb5-11"><a href="#cb5-11" tabindex="-1"></a><span class="co">#&gt; 2         Energy (T)        1 1 = specified temperature (measured Ts)</span></span>
+<span id="cb5-12"><a href="#cb5-12" tabindex="-1"></a><span class="co">#&gt; 3 Air pressure (P_g)        3                 3 = atmospheric forcing</span></span>
+<span id="cb5-13"><a href="#cb5-13" tabindex="-1"></a><span class="co">#&gt;   bottom_code                             bottom_meaning</span></span>
+<span id="cb5-14"><a href="#cb5-14" tabindex="-1"></a><span class="co">#&gt; 1           2       2 = specified flux (BChB=0, no-flow)</span></span>
+<span id="cb5-15"><a href="#cb5-15" tabindex="-1"></a><span class="co">#&gt; 2           1 1 = specified temperature (fixed 19.8degC)</span></span>
+<span id="cb5-16"><a href="#cb5-16" tabindex="-1"></a><span class="co">#&gt; 3           2                                 2 = escape</span></span></code></pre></div>
+</div>
+<div id="next" class="section level2">
+<h2>Next</h2>
+<ul>
+<li><strong>t06</strong>: the numerical-fragility debugging story – what
+happened, and what it teaches, when this port was checked against the
+original model and its Python sibling hour by hour, all the way
+out.</li>
+</ul>
+</div>
+
+
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>

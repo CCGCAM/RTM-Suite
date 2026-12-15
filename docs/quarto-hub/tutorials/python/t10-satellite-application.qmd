@@ -1,0 +1,190 @@
+---
+title: "10. From Radiative Transfer to Real Sensor Bands: A Satellite Application"
+format:
+  html:
+    toc: true
+---
+
+
+## What you will learn
+
+t07-t09 built full-spectrum sensitivity heatmaps -- every wavelength
+from 400-2500nm, at once. No real analyst gets that: a Sentinel-2
+image has 13 bands, a PRISMA image has about 230. This closing
+tutorial takes t07's exact moisture-vs-soil-type story and asks it in
+the units a real satellite user actually has: **which specific bands
+carry the moisture signal, which are dominated by soil-type
+ambiguity, and does that answer change with LAI?**
+
+## Functions used in this tutorial
+
+| Function | Package | What it does |
+|---|---|---|
+| `get_stemmus()`, `get_marmit_rsoil()`, `foursail2()` | stemmus, toolsrtm | Same chain as t07. |
+| `srf_sentinel2a()`, `srf_prisma()` | toolsrtm | Real per-band spectral response function tables. |
+| `spectral_convolution_srf(wl, refl, srf)` | toolsrtm | Convolves a full-resolution spectrum onto a sensor's real bands. |
+
+## Step 1: the same t07 spectra, one LAI, four soil states
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+from stemmus import get_stemmus, Constants
+from toolsrtm.marmit import get_marmit_rsoil
+from toolsrtm.canopy import foursail2
+from toolsrtm.srf import srf_sentinel2a, srf_prisma, spectral_convolution_srf
+
+wl = np.arange(400, 2501)
+res = get_stemmus(max_KT=90)
+co = Constants()
+Theta_r = co["ResidualMC"][0]; Theta_s = co["SaturatedMC"][0]
+Se = (res["Sim_Theta"][:, 0] - Theta_r) / (Theta_s - Theta_r)
+
+h_dry, h_wet = 75, 82
+soil_dry = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl)
+soil_wet = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se[h_wet - 1]), wl_out=wl)
+soil_clay = get_marmit_rsoil(soil_id=2, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl)
+soil_sand = get_marmit_rsoil(soil_id=17, L=0.05, eps=float(Se[h_dry - 1]), wl_out=wl)
+
+def make_lut(LAI):
+    return dict(N=1.5, Cab=40, Car=8, Anth=1, Cbrown=0, EWT=0.01, LMA=0.009, alpha=40,
+                LIDFa=-0.35, LIDFb=-0.15, TypeLidf=1, LAI=max(LAI, 1e-3), hspot=0.01, tts=30, tto=0, psi=0,
+                fraction_brown=0.1, diss=0.5, Cv=1.0, Zeta=0.1, Prot=0.001, CBC=0.008)
+
+def rtoc(rsoil, LAI):
+    return foursail2(make_lut(LAI), rsoil, leaf_model="PROSPECT-PRO", spectrum_all=True).rsot
+
+LAI0 = 1
+r_dry = rtoc(soil_dry.rsoil_wet, LAI0)
+r_wet = rtoc(soil_wet.rsoil_wet, LAI0)
+r_clay = rtoc(soil_clay.rsoil_wet, LAI0)
+r_sand = rtoc(soil_sand.rsoil_wet, LAI0)
+```
+
+## Step 2: convolve to Sentinel-2A's 13 real bands
+
+```python
+s2 = srf_sentinel2a()
+s2_dry = spectral_convolution_srf(wl, r_dry, s2)
+s2_wet = spectral_convolution_srf(wl, r_wet, s2)
+s2_clay = spectral_convolution_srf(wl, r_clay, s2)
+s2_sand = spectral_convolution_srf(wl, r_sand, s2)
+
+moisture_s2 = np.abs(s2_wet.rfl - s2_dry.rfl)
+soiltype_s2 = np.maximum(np.abs(s2_clay.rfl - s2_dry.rfl),
+                          np.maximum(np.abs(s2_sand.rfl - s2_dry.rfl), np.abs(s2_sand.rfl - s2_clay.rfl)))
+
+x = np.arange(len(s2_dry.band_names))
+plt.figure(figsize=(10, 5))
+w = 0.35
+plt.bar(x - w/2, moisture_s2, width=w, color="steelblue", label="moisture sensitivity (wet-dry)")
+plt.bar(x + w/2, soiltype_s2, width=w, color="sienna", label="soil-type sensitivity (loam/clay/sand)")
+plt.xticks(x, s2_dry.band_names)
+plt.ylabel("|delta reflectance| (Sentinel-2A band)")
+plt.title(f"Sentinel-2A bands: moisture vs. soil-type sensitivity (LAI={LAI0})")
+plt.legend()
+```
+
+![Real output.](_figures/t10_sentinel2_band_sensitivity.png){fig-alt="Bar chart of moisture and soil-type sensitivity per Sentinel-2A band, real output"}
+
+```text
+band centers (nm): B1=443  B2=493  B3=560  B4=665  B5=704  B6=741  B7=783
+                    B8=833  B8A=865  B9=945  B10=1374  B11=1614  B12=2202
+moisture sensitivity: 0.002  0.003  0.005  0.006  0.007  0.011  0.013
+                      0.014  0.014  0.015  0.034  0.037  0.028
+soil-type sensitivity: 0.113  0.121  0.135  0.126  0.158  0.240  0.266
+                       0.277  0.284  0.289  0.187  0.168  0.153
+```
+
+**B11 (1614nm) carries the strongest moisture signal** of any real
+Sentinel-2 band (0.037), but soil-type sensitivity is larger there too
+(0.168) -- consistent with t07's ratio heatmap showing soil type
+dominating almost everywhere at low LAI. **B10 (1374nm)** shows an
+unusually large moisture number here -- but that band sits inside a
+strong atmospheric water-vapour absorption feature and is Sentinel-2's
+dedicated *cirrus-detection* band, deliberately excluded from the
+operational Surface Reflectance (L2A) product for exactly that reason
+(recall t09's own finding that SCOPE's solar irradiance is ~0 in this
+same 1355-1410nm region). This simulation has no atmosphere in it at
+all, so B10's apparent sensitivity here is a simulation artefact, not
+a usable real-world signal -- a genuine, practical gotcha worth
+knowing before reading too much into any one band.
+
+## Step 3: hyperspectral vs. multispectral -- what Sentinel-2 misses
+
+```python
+prisma = srf_prisma()
+pr_dry = spectral_convolution_srf(wl, r_dry, prisma)
+pr_wet = spectral_convolution_srf(wl, r_wet, prisma)
+pr_clay = spectral_convolution_srf(wl, r_clay, prisma)
+pr_sand = spectral_convolution_srf(wl, r_sand, prisma)
+
+moisture_pr = np.abs(pr_wet.rfl - pr_dry.rfl)
+soiltype_pr = np.maximum(np.abs(pr_clay.rfl - pr_dry.rfl),
+                          np.maximum(np.abs(pr_sand.rfl - pr_dry.rfl), np.abs(pr_sand.rfl - pr_clay.rfl)))
+
+plt.figure(figsize=(10, 5))
+plt.plot(pr_dry.wl, moisture_pr, lw=1.4, color="steelblue", label="PRISMA: moisture sensitivity")
+plt.plot(pr_dry.wl, soiltype_pr, lw=1.4, color="sienna", label="PRISMA: soil-type sensitivity")
+for bwl in s2_dry.wl:
+    plt.axvline(bwl, color="grey", lw=0.6, alpha=0.5)
+plt.xlabel("Wavelength (nm)"); plt.ylabel("|delta reflectance|")
+plt.title(f"PRISMA (hyperspectral, ~230 bands) vs. Sentinel-2A band centres (grey lines), LAI={LAI0}")
+plt.legend()
+```
+
+![Real output: PRISMA's ~230 narrow bands (234 in this table) trace out essentially the same continuous curve as t07's own wavelength axis; Sentinel-2's 13 bands (grey lines) are a coarse sample of that curve, and several of the sharpest features -- particularly around the 1900nm water-absorption region, which Sentinel-2 has no band anywhere near -- are simply invisible to a multispectral sensor no matter how the bands it does have are analysed.](_figures/t10_prisma_vs_sentinel2.png){fig-alt="PRISMA hyperspectral sensitivity curves compared to Sentinel-2A band centres, real output"}
+
+## Step 4: does the SWIR band choice matter as LAI grows?
+
+```python
+b11 = list(s2_dry.band_names).index("B11")
+b12 = list(s2_dry.band_names).index("B12")
+lai_fine = np.array([0.1, 0.3, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8])
+moist_b11, moist_b12, soil_b11, soil_b12 = [], [], [], []
+for lai in lai_fine:
+    rd = rtoc(soil_dry.rsoil_wet, lai); rw = rtoc(soil_wet.rsoil_wet, lai)
+    rc = rtoc(soil_clay.rsoil_wet, lai); rs = rtoc(soil_sand.rsoil_wet, lai)
+    sd = spectral_convolution_srf(wl, rd, s2); sw = spectral_convolution_srf(wl, rw, s2)
+    sc = spectral_convolution_srf(wl, rc, s2); ss = spectral_convolution_srf(wl, rs, s2)
+    moist_b11.append(abs(sw.rfl[b11] - sd.rfl[b11])); moist_b12.append(abs(sw.rfl[b12] - sd.rfl[b12]))
+    soil_b11.append(max(abs(sc.rfl[b11]-sd.rfl[b11]), abs(ss.rfl[b11]-sd.rfl[b11]), abs(ss.rfl[b11]-sc.rfl[b11])))
+    soil_b12.append(max(abs(sc.rfl[b12]-sd.rfl[b12]), abs(ss.rfl[b12]-sd.rfl[b12]), abs(ss.rfl[b12]-sc.rfl[b12])))
+
+plt.figure(figsize=(8, 5))
+plt.plot(lai_fine, soil_b11, "o-", lw=2, color="sienna", label="soil-type, B11")
+plt.plot(lai_fine, moist_b11, "s-", lw=2, color="steelblue", label="moisture, B11")
+plt.plot(lai_fine, soil_b12, "o--", lw=2, color="peru", label="soil-type, B12")
+plt.plot(lai_fine, moist_b12, "s--", lw=2, color="teal", label="moisture, B12")
+plt.xlabel("LAI"); plt.ylabel("|delta reflectance| (Sentinel-2A band)")
+plt.title("Sentinel-2A SWIR bands: moisture vs. soil-type sensitivity vs. LAI")
+plt.legend(fontsize=8)
+```
+
+![Real output: both real SWIR bands tell the same story t07 found at full spectral resolution -- soil-type sensitivity starts roughly 4-5x larger than moisture sensitivity at low LAI and both fade together as the canopy closes, with soil type staying detectable slightly longer.](_figures/t10_sentinel2_lai_sensitivity.png){fig-alt="Moisture and soil-type sensitivity of Sentinel-2A B11 and B12 as a function of LAI, real output"}
+
+**A practitioner picking B11 vs. B12 to monitor soil moisture from
+Sentinel-2 would reach the same qualitative conclusion either way** --
+the band choice matters less than knowing the ground's soil type.
+
+## Interpretation: the real-world takeaway
+
+This closes the applied arc: STEMMUS simulates a physically real
+soil-water perturbation; MARMIT turns it into a soil spectrum; a
+canopy model (t07's fourSAIL2, t08's INFORM, or t09's SCOPE) carries
+it to the top of canopy; and only *now*, at the very last step, does
+it become the handful of numbers an actual satellite image would give
+an analyst. Every step in between matters for getting that last
+number right -- and, as Step 2's B10 caveat shows, knowing what a real
+sensor's band actually corresponds to physically (not just its
+nominal wavelength) matters just as much as the radiative-transfer
+chain itself.
+
+## Try it yourself
+
+- Repeat Step 2-4 with t08's INFORM+Fluspect forest canopy instead of
+  fourSAIL2 -- does the same B11-vs-soil-type-dominance conclusion
+  hold, given t08's fixed-understorey signal never fully saturates?
+- Try `srf_sentinel2b()` instead of `srf_sentinel2a()` -- the two
+  satellites' bands are very similar but not identical; does it
+  change which band shows the strongest moisture signal?

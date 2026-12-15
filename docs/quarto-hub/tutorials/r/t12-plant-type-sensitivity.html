@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<title>12. Same Drought, Different Plants: How Root Architecture Changes the Stress Response</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">12. Same Drought, Different Plants: How
+Root Architecture Changes the Stress Response</h1>
+
+
+
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">suppressMessages</span>(devtools<span class="sc">::</span><span class="fu">load_all</span>(<span class="st">&quot;../../ToolsRTM&quot;</span>, <span class="at">quiet =</span> <span class="cn">TRUE</span>))</span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="fu">suppressMessages</span>(devtools<span class="sc">::</span><span class="fu">load_all</span>(<span class="st">&quot;../../SCOPEinR&quot;</span>, <span class="at">quiet =</span> <span class="cn">TRUE</span>))</span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a>DDIR <span class="ot">&lt;-</span> <span class="st">&quot;../STEMMUS-R/inst/extdata&quot;</span></span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="fu">invisible</span>(<span class="fu">lapply</span>(<span class="fu">list.files</span>(<span class="st">&quot;../STEMMUS-R/R&quot;</span>, <span class="at">pattern =</span> <span class="st">&quot;</span><span class="sc">\\</span><span class="st">.R$&quot;</span>, <span class="at">full.names =</span> <span class="cn">TRUE</span>), source))</span>
+<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a><span class="fu">invisible</span>(<span class="fu">lapply</span>(<span class="fu">list.files</span>(<span class="st">&quot;R&quot;</span>, <span class="at">pattern =</span> <span class="st">&quot;</span><span class="sc">\\</span><span class="st">.R$&quot;</span>, <span class="at">full.names =</span> <span class="cn">TRUE</span>), source))</span></code></pre></div>
+<div id="what-you-will-learn" class="section level2">
+<h2>What you will learn</h2>
+<p>t11 built a real, STEMMUS-driven water-stress factor for one crop
+canopy. This tutorial asks the natural next question: does the
+<em>same</em> STEMMUS rain event produce the <em>same</em> stress
+response for a different kind of vegetation?
+<code>Initial_root_biomass()</code>’s <code>beta</code> parameter (and
+<code>Max_Rootdepth()</code>’s <code>R_depth</code>) change with plant
+type, so a crop’s shallow, concentrated roots and a forest’s deeper,
+more evenly spread roots see a different slice of STEMMUS’s simulated
+moisture profile – even from the exact same underlying soil
+simulation.</p>
+</div>
+<div id="r-functions-used-in-this-tutorial" class="section level2">
+<h2>R functions used in this tutorial</h2>
+<table>
+<colgroup>
+<col width="33%" />
+<col width="33%" />
+<col width="33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Function</th>
+<th>Package</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>Initial_root_biomass(initialLandcoverClass = ...)</code></td>
+<td>STEMMUS-SCOPE-R</td>
+<td>Root profile shape, controlled by plant type
+(<code>beta</code>).</td>
+</tr>
+<tr class="even">
+<td><code>Max_Rootdepth(R_depth = ...)</code></td>
+<td>STEMMUS-SCOPE-R</td>
+<td>Maximum rooting depth, also plant-type-dependent.</td>
+</tr>
+<tr class="odd">
+<td><code>get.scope.stemmus.stressed(landcoverClass = ..., R_depth = ...)</code></td>
+<td>STEMMUS-SCOPE-R</td>
+<td>Same t11 chain, now varying both.</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="step-1-three-plant-types-one-rain-event" class="section level2">
+<h2>Step 1: three plant types, one rain event</h2>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">get.stemmus</span>(<span class="at">max_KT =</span> <span class="dv">90</span>, <span class="at">data_dir =</span> DDIR)</span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>co <span class="ot">&lt;-</span> <span class="fu">Constants</span>(<span class="at">data_dir =</span> DDIR)</span>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a>Theta_r <span class="ot">&lt;-</span> co<span class="sc">$</span>ResidualMC[<span class="dv">1</span>]; Theta_s <span class="ot">&lt;-</span> co<span class="sc">$</span>SaturatedMC[<span class="dv">1</span>]</span>
+<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a>Theta_f <span class="ot">&lt;-</span> <span class="fl">0.3602</span>   <span class="co"># same soil as t11 (h=-340cm field-capacity criterion)</span></span>
+<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a></span>
+<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a>classes <span class="ot">&lt;-</span> <span class="fu">list</span>(<span class="at">Croplands =</span> <span class="fu">list</span>(<span class="at">color =</span> <span class="st">&quot;sienna&quot;</span>, <span class="at">rdepth =</span> <span class="dv">150</span>),</span>
+<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a>                <span class="at">Grassland =</span> <span class="fu">list</span>(<span class="at">color =</span> <span class="st">&quot;goldenrod&quot;</span>, <span class="at">rdepth =</span> <span class="dv">100</span>),</span>
+<span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a>                <span class="st">`</span><span class="at">Evergreen Broadleaf</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">list</span>(<span class="at">color =</span> <span class="st">&quot;seagreen&quot;</span>, <span class="at">rdepth =</span> <span class="dv">250</span>))</span>
+<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a>hours <span class="ot">&lt;-</span> <span class="dv">65</span><span class="sc">:</span><span class="dv">90</span></span>
+<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a></span>
+<span id="cb2-11"><a href="#cb2-11" tabindex="-1"></a><span class="fu">plot</span>(<span class="cn">NULL</span>, <span class="at">xlim =</span> <span class="fu">range</span>(hours), <span class="at">ylim =</span> <span class="fu">c</span>(<span class="fl">0.2</span>, <span class="fl">0.55</span>), <span class="at">xlab =</span> <span class="st">&quot;Hour&quot;</span>,</span>
+<span id="cb2-12"><a href="#cb2-12" tabindex="-1"></a>     <span class="at">ylab =</span> <span class="st">&quot;Root-weighted water-stress factor (sfactor)&quot;</span>,</span>
+<span id="cb2-13"><a href="#cb2-13" tabindex="-1"></a>     <span class="at">main =</span> <span class="st">&quot;Same STEMMUS rain event, different plant types&quot;</span>)</span>
+<span id="cb2-14"><a href="#cb2-14" tabindex="-1"></a><span class="fu">rect</span>(<span class="dv">80</span>, <span class="fu">par</span>(<span class="st">&quot;usr&quot;</span>)[<span class="dv">3</span>], <span class="dv">82</span>, <span class="fu">par</span>(<span class="st">&quot;usr&quot;</span>)[<span class="dv">4</span>], <span class="at">col =</span> <span class="fu">rgb</span>(<span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">0</span>, <span class="fl">0.08</span>), <span class="at">border =</span> <span class="cn">NA</span>)</span>
+<span id="cb2-15"><a href="#cb2-15" tabindex="-1"></a>sfactor_by_class <span class="ot">&lt;-</span> <span class="fu">list</span>()</span>
+<span id="cb2-16"><a href="#cb2-16" tabindex="-1"></a><span class="cf">for</span> (cls <span class="cf">in</span> <span class="fu">names</span>(classes)) {</span>
+<span id="cb2-17"><a href="#cb2-17" tabindex="-1"></a>  rdepth <span class="ot">&lt;-</span> classes[[cls]]<span class="sc">$</span>rdepth</span>
+<span id="cb2-18"><a href="#cb2-18" tabindex="-1"></a>  rb <span class="ot">&lt;-</span> <span class="fu">Initial_root_biomass</span>(<span class="at">RTB =</span> <span class="dv">1000</span>, <span class="at">DeltZ_R =</span> <span class="fu">rev</span>(co<span class="sc">$</span>DeltZ), <span class="at">rroot =</span> <span class="fl">1.5e-3</span>, <span class="at">NL =</span> co<span class="sc">$</span>NL, <span class="at">initialLandcoverClass =</span> cls)</span>
+<span id="cb2-19"><a href="#cb2-19" tabindex="-1"></a>  bbx <span class="ot">&lt;-</span> <span class="fu">Max_Rootdepth</span>(<span class="at">NL =</span> co<span class="sc">$</span>NL, <span class="at">DeltZ =</span> co<span class="sc">$</span>DeltZ, <span class="at">Tot_Depth =</span> <span class="fu">sum</span>(co<span class="sc">$</span>DeltZ), <span class="at">R_depth =</span> rdepth)</span>
+<span id="cb2-20"><a href="#cb2-20" tabindex="-1"></a>  root_density <span class="ot">&lt;-</span> rb<span class="sc">$</span>Rl <span class="sc">*</span> bbx</span>
+<span id="cb2-21"><a href="#cb2-21" tabindex="-1"></a>  sf <span class="ot">&lt;-</span> <span class="fu">sapply</span>(hours, <span class="cf">function</span>(h) <span class="fu">calc_sfactor</span>(root_density, Theta_s, Theta_r, Theta_f, res<span class="sc">$</span>Theta_LLL[, , h]))</span>
+<span id="cb2-22"><a href="#cb2-22" tabindex="-1"></a>  sfactor_by_class[[cls]] <span class="ot">&lt;-</span> sf</span>
+<span id="cb2-23"><a href="#cb2-23" tabindex="-1"></a>  <span class="fu">lines</span>(hours, sf, <span class="at">lwd =</span> <span class="dv">2</span>, <span class="at">col =</span> classes[[cls]]<span class="sc">$</span>color)</span>
+<span id="cb2-24"><a href="#cb2-24" tabindex="-1"></a>}</span>
+<span id="cb2-25"><a href="#cb2-25" tabindex="-1"></a><span class="fu">legend</span>(<span class="st">&quot;topleft&quot;</span>, <span class="fu">paste0</span>(<span class="fu">names</span>(classes), <span class="st">&quot; (R_depth=&quot;</span>, <span class="fu">sapply</span>(classes, <span class="st">`</span><span class="at">[[</span><span class="st">`</span>, <span class="st">&quot;rdepth&quot;</span>), <span class="st">&quot;cm)&quot;</span>),</span>
+<span id="cb2-26"><a href="#cb2-26" tabindex="-1"></a>       <span class="at">col =</span> <span class="fu">sapply</span>(classes, <span class="st">`</span><span class="at">[[</span><span class="st">`</span>, <span class="st">&quot;color&quot;</span>), <span class="at">lwd =</span> <span class="dv">2</span>, <span class="at">cex =</span> <span class="fl">0.8</span>)</span></code></pre></div>
+<p><img role="img" aria-label="Root-weighted water-stress factor through the same rain event, for three plant types with different root architectures" src="data:image/png;base64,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" alt="Root-weighted water-stress factor through the same rain event, for three plant types with different root architectures" /></p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="cf">for</span> (cls <span class="cf">in</span> <span class="fu">names</span>(classes)) {</span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>  sf <span class="ot">&lt;-</span> sfactor_by_class[[cls]]</span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a>  <span class="fu">cat</span>(<span class="fu">sprintf</span>(<span class="st">&quot;%-22s sfactor range %.3f-%.3f, swing %.4f</span><span class="sc">\n</span><span class="st">&quot;</span>, cls, <span class="fu">min</span>(sf), <span class="fu">max</span>(sf), <span class="fu">max</span>(sf) <span class="sc">-</span> <span class="fu">min</span>(sf)))</span>
+<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a>}</span>
+<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a><span class="co">#&gt; Croplands              sfactor range 0.247-0.317, swing 0.0701</span></span>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a><span class="co">#&gt; Grassland              sfactor range 0.247-0.317, swing 0.0701</span></span>
+<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a><span class="co">#&gt; Evergreen Broadleaf    sfactor range 0.473-0.505, swing 0.0318</span></span></code></pre></div>
+<p>Croplands and Grassland (both <code>beta=0.943</code> in the original
+Jackson et al. formula, shallow roots) show nearly identical stress
+swings – their root-depth difference (150 vs 100cm) barely matters,
+since most of both plants’ roots sit near the surface anyway.
+<strong>Evergreen Broadleaf (<code>beta=0.993</code>, deeper and far
+more evenly distributed roots, <code>R_depth=250cm</code>) shows less
+than half the stress swing</strong> of the two shallow-rooted types, for
+the exact same rain event.</p>
+</div>
+<div id="step-2-does-that-translate-into-a-different-gpp-response" class="section level2">
+<h2>Step 2: does that translate into a different GPP response?</h2>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>lai_fine <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="fl">0.5</span>, <span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>, <span class="dv">5</span>)</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a><span class="fu">plot</span>(<span class="cn">NULL</span>, <span class="at">xlim =</span> <span class="fu">range</span>(lai_fine), <span class="at">ylim =</span> <span class="fu">c</span>(<span class="dv">0</span>, <span class="dv">17</span>), <span class="at">xlab =</span> <span class="st">&quot;LAI&quot;</span>,</span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a>     <span class="at">ylab =</span> <span class="st">&quot;GPP relative change, dry vs wet (%)&quot;</span>,</span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a>     <span class="at">main =</span> <span class="st">&quot;Does plant type change how strongly GPP responds to the same drought?&quot;</span>)</span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a>gpp_rel_by_class <span class="ot">&lt;-</span> <span class="fu">list</span>()</span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a><span class="cf">for</span> (cls <span class="cf">in</span> <span class="fu">names</span>(classes)) {</span>
+<span id="cb4-7"><a href="#cb4-7" tabindex="-1"></a>  rdepth <span class="ot">&lt;-</span> classes[[cls]]<span class="sc">$</span>rdepth</span>
+<span id="cb4-8"><a href="#cb4-8" tabindex="-1"></a>  gpp_dry <span class="ot">&lt;-</span> <span class="fu">sapply</span>(lai_fine, <span class="cf">function</span>(l) <span class="fu">get.scope.stemmus.stressed</span>(<span class="at">hour =</span> <span class="dv">75</span>, <span class="at">LAI =</span> l, <span class="at">landcoverClass =</span> cls, <span class="at">R_depth =</span> rdepth, <span class="at">data_dir =</span> DDIR)<span class="sc">$</span>scope<span class="sc">$</span>data.fluxes<span class="sc">$</span>Actot)</span>
+<span id="cb4-9"><a href="#cb4-9" tabindex="-1"></a>  gpp_wet <span class="ot">&lt;-</span> <span class="fu">sapply</span>(lai_fine, <span class="cf">function</span>(l) <span class="fu">get.scope.stemmus.stressed</span>(<span class="at">hour =</span> <span class="dv">82</span>, <span class="at">LAI =</span> l, <span class="at">landcoverClass =</span> cls, <span class="at">R_depth =</span> rdepth, <span class="at">data_dir =</span> DDIR)<span class="sc">$</span>scope<span class="sc">$</span>data.fluxes<span class="sc">$</span>Actot)</span>
+<span id="cb4-10"><a href="#cb4-10" tabindex="-1"></a>  gpp_rel <span class="ot">&lt;-</span> <span class="fu">abs</span>(gpp_wet <span class="sc">-</span> gpp_dry) <span class="sc">/</span> ((gpp_wet <span class="sc">+</span> gpp_dry) <span class="sc">/</span> <span class="dv">2</span>) <span class="sc">*</span> <span class="dv">100</span></span>
+<span id="cb4-11"><a href="#cb4-11" tabindex="-1"></a>  gpp_rel_by_class[[cls]] <span class="ot">&lt;-</span> gpp_rel</span>
+<span id="cb4-12"><a href="#cb4-12" tabindex="-1"></a>  <span class="fu">lines</span>(lai_fine, gpp_rel, <span class="at">type =</span> <span class="st">&quot;o&quot;</span>, <span class="at">pch =</span> <span class="dv">19</span>, <span class="at">lwd =</span> <span class="dv">2</span>, <span class="at">col =</span> classes[[cls]]<span class="sc">$</span>color)</span>
+<span id="cb4-13"><a href="#cb4-13" tabindex="-1"></a>}</span>
+<span id="cb4-14"><a href="#cb4-14" tabindex="-1"></a><span class="fu">legend</span>(<span class="st">&quot;topright&quot;</span>, <span class="fu">names</span>(classes), <span class="at">col =</span> <span class="fu">sapply</span>(classes, <span class="st">`</span><span class="at">[[</span><span class="st">`</span>, <span class="st">&quot;color&quot;</span>), <span class="at">lwd =</span> <span class="dv">2</span>, <span class="at">pch =</span> <span class="dv">19</span>, <span class="at">cex =</span> <span class="fl">0.8</span>)</span></code></pre></div>
+<p><img role="img" aria-label="GPP relative change vs LAI, compared across three plant types" src="data:image/png;base64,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" alt="GPP relative change vs LAI, compared across three plant types" /></p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a><span class="cf">for</span> (cls <span class="cf">in</span> <span class="fu">names</span>(classes)) <span class="fu">cat</span>(<span class="fu">sprintf</span>(<span class="st">&quot;%-22s GPP relative change (%%): %s</span><span class="sc">\n</span><span class="st">&quot;</span>, cls, <span class="fu">paste</span>(<span class="fu">round</span>(gpp_rel_by_class[[cls]], <span class="dv">2</span>), <span class="at">collapse =</span> <span class="st">&quot;, &quot;</span>)))</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a><span class="co">#&gt; Croplands              GPP relative change (%): 16.35, 16.19, 15.7, 14.55, 11.52</span></span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a><span class="co">#&gt; Grassland              GPP relative change (%): 16.36, 16.21, 15.71, 14.56, 11.53</span></span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a><span class="co">#&gt; Evergreen Broadleaf    GPP relative change (%): 4.01, 3.94, 3.63, 3.06, 2.58</span></span></code></pre></div>
+<p>Yes – directly proportional to the <code>sfactor</code> swing above.
+Croplands and Grassland both show 11-16% GPP sensitivity to this rain
+event; the deeper-rooted Evergreen Broadleaf forest shows only 2.6-4%,
+roughly a quarter as much, because more of its root system sits below
+the depth this particular, modest storm actually wetted.</p>
+</div>
+<div id="interpretation" class="section level2">
+<h2>Interpretation</h2>
+<p>The same STEMMUS soil-water simulation, the same rain event, and the
+same SCOPE canopy model produce a <strong>4-6x difference in how
+strongly GPP responds</strong>, purely from changing which plant’s roots
+are asking the question. This is exactly the kind of result a
+water-stress factor makes possible that a purely reflectance-driven
+pipeline (t07, t08) cannot: two ecosystems with identical LAI and
+identical soil can have completely different drought sensitivities,
+because <em>where their roots are</em> determines how much of a shallow
+rain event they actually feel. A shallow-rooted crop or grassland is far
+more exposed to a short, modest rain event’s aftermath than a
+deep-rooted forest sitting on the exact same soil.</p>
+<p><strong>For remote sensing</strong>: a single global SIF-GPP or
+reflectance-based moisture-stress relationship, calibrated on one
+landcover type, does not transfer cleanly to another – not because the
+sensor or the retrieval algorithm is wrong, but because different
+ecosystems genuinely respond differently to the same
+surface-soil-moisture anomaly a satellite would see. A cropland pixel
+and a nearby forest pixel can show the same MODIS/Sentinel-2/SMAP
+surface-moisture signal and still have very different underlying GPP/SIF
+sensitivity, purely from root depth – a landcover-aware calibration (as
+STEMMUS_SCOPE’s own <code>beta</code>/<code>R_depth</code> already do)
+matters for exactly this reason.</p>
+</div>
+<div id="try-it-yourself" class="section level2">
+<h2>Try it yourself</h2>
+<ul>
+<li>Try <code>&quot;Open Shrublands&quot;</code> (<code>beta=0.966</code>,
+intermediate root depth) – where does its sensitivity fall relative to
+the three types shown here?</li>
+<li>Repeat with the hour 952-964 storm from t02 – does the
+shallow-vs-deep-rooted gap shown here narrow for a much bigger, longer
+event that eventually wets even the deep-rooted forest’s full
+profile?</li>
+<li>Hold <code>landcoverClass</code> fixed and vary only
+<code>R_depth</code> directly (e.g. 50cm vs 250cm for the same
+<code>&quot;Croplands&quot;</code> <code>beta</code>) – how much of the difference
+above is really about <code>beta</code> (root <em>shape</em>) versus
+just <code>R_depth</code> (root <em>depth</em>)?</li>
+</ul>
+</div>
+<div id="next" class="section level2">
+<h2>Next</h2>
+<ul>
+<li>Both <strong>t11</strong> and <strong>t12</strong> live in
+<code>STEMMUS-SCOPE-R</code>; the same functions are available in
+<code>STEMMUS-SCOPE-Python</code> for the Python side of this
+analysis.</li>
+</ul>
+</div>
+
+
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,118 @@
+---
+title: "03. Sensitivity Analysis: Soil Parameters"
+format:
+  html:
+    toc: true
+---
+
+
+## What you will learn
+
+- How to sweep a soil parameter across a realistic range with
+  `get_stemmus()` and compare the results.
+- How saturated hydraulic conductivity (`Ks`) controls whether a
+  soil can keep its surface supplied with water from below.
+- How to read a saturating response curve, and why it matters for
+  which part of a parameter's range is worth reporting.
+
+## Concept
+
+t01 and t02 both used the real reference soil (a specific measured
+loam). Here, everything about the weather stays exactly the same --
+same 90 hours, same rain event -- and only one soil property changes:
+`Ks`, the saturated hydraulic conductivity (how easily water moves
+through the soil when it's fully wet). This isolates what the *soil*
+contributes to the response, the same logic as sweeping `LAI` or
+`Cab` one at a time in the `toolsrtm` tutorials.
+
+## Python function used in this tutorial
+
+| Function | Key arguments |
+|---|---|
+| `get_stemmus()` | `Ks` (cm/s) -- everything else left at its default (real reference loam). |
+
+## Run the example
+
+```python
+import numpy as np
+from stemmus import get_stemmus
+
+ks_daily = np.array([2, 5, 10.5, 30, 68, 150])   # cm/day -- clay to sand
+ks_vals = ks_daily / (3600 * 24)                  # get_stemmus() wants cm/s
+
+runs = [get_stemmus(Ks=k, max_KT=90) for k in ks_vals]
+surf_h = np.array([r["hhh"][-1, :] for r in runs]).T   # (90, 6), one column per Ks
+
+min_h = surf_h.min(axis=0)   # driest moment reached, each soil
+print("Ks (cm/day):         ", ks_daily)
+print("Driest surface h (cm):", min_h.round())
+```
+
+```text
+Ks (cm/day):          [  2.    5.   10.5  30.   68.  150. ]
+Driest surface h (cm): [-100000.  -86676.  -35411.   -9669.   -3926.   -3322.]
+```
+
+```python
+import matplotlib.pyplot as plt
+
+cmap = plt.cm.copper_r
+plt.figure(figsize=(8, 5))
+for i, k in enumerate(ks_daily):
+    plt.plot(range(1, 91), surf_h[:, i], lw=2, color=cmap(i / (len(ks_daily) - 1)), label=f"{k} cm/day")
+plt.xlabel("Hour"); plt.ylabel("Surface matric potential (cm)")
+plt.title("Effect of saturated conductivity (Ks) on surface wetting/drying")
+plt.legend(title="Ks", fontsize=8)
+```
+
+![Real output: low-Ks (clay) soils dry out dramatically; high-Ks (sand) soils barely move.](_figures/t03_ks_sweep_timeseries.png){fig-alt="Surface matric potential time series for six values of saturated conductivity, from clay to sand, real output"}
+
+```python
+plt.figure(figsize=(7, 5))
+plt.plot(ks_daily, min_h, "o-", lw=2, color="steelblue")
+plt.xscale("log")
+plt.xlabel("Saturated conductivity, Ks (cm/day, log scale)")
+plt.ylabel("Driest surface matric potential reached (cm)")
+plt.title("Low-conductivity soils dry out far more severely")
+```
+
+![Real output: a classic saturating response.](_figures/t03_ks_response_curve.png){fig-alt="Driest surface matric potential reached versus saturated conductivity, on a log x-axis, real output, showing a saturating curve"}
+
+## Interpretation
+
+The time-series view (first figure) shows *why* this happens: a
+low-`Ks` soil (clay) can't move water up from the wetter, deeper
+profile fast enough to keep pace with surface evaporation, so the
+surface dries out catastrophically on the very first hot day --
+severely enough to hit STEMMUS's numerical dry-soil floor
+(`h = -100,000` cm, a modelling limit, not a real physical value). A
+high-`Ks` soil (sand) barely dries at all over the same period: it
+resupplies the surface from below almost as fast as it loses water. The
+rain event (hour 80-82) affects every curve about equally -- but
+recovery from the *dry* extremes absolutely does not.
+
+The response curve (second figure) shows the classic **saturating**
+shape this kind of sensitivity analysis usually produces: `Ks`
+matters enormously in the clay range (2 to 30 cm/day moves the driest
+point by almost 90,000cm), then matters much less above roughly
+50-70 cm/day (30 to 150 cm/day moves it by only about 6,000cm). Past
+that point, evaporative demand -- not soil transport -- is the
+limiting factor. This is the same practical lesson as the
+LAI-saturation curve in the `toolsrtm` tutorials: a parameter's
+*reported* value matters most where the response curve is steep, and
+much less everywhere the curve has already flattened.
+
+## Try it yourself
+
+- Sweep `Theta_s` (porosity, realistic range roughly 0.35-0.55)
+  instead of `Ks`, holding `Ks` at its default. Porosity changes
+  *how much* water the soil can hold, not how fast it moves -- expect
+  a different shape of response.
+- Extend `max_KT` to include the hour 952-964 storm and see whether
+  the saturating pattern above still holds for the year's biggest
+  event, not just this small one.
+
+## Next
+
+- **t04**: a real application -- feed this kind of dynamic soil
+  moisture into MARMIT for a time-varying soil-reflectance spectrum.

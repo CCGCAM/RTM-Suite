@@ -1,0 +1,135 @@
+---
+title: "05. Under the Hood: Equations, State, and Boundary Conditions"
+format:
+  html:
+    toc: true
+---
+
+
+t01-t04 treated STEMMUS as a black box: call `get_stemmus()`, get a
+time series back. This tutorial is for readers who want to know what
+happens between those two steps. Nothing here changes how you use the
+model -- skip it if you don't need it.
+
+## The soil column: 37 layers, 38 nodes
+
+A 300cm column is discretized into `NL=37` layers (`NN=38` nodes),
+fine (0.25cm) near the surface and coarse (25cm) at depth:
+
+```python
+from stemmus.Dtrmn_Z import Dtrmn_Z
+
+dz = Dtrmn_Z(300)
+print(f"NL = {dz['NL']} | finest layer: {dz['DeltZ'].min()} cm | coarsest: {dz['DeltZ'].max()} cm")
+```
+
+```text
+NL = 37 | finest layer: 0.25 cm | coarsest: 25.0 cm
+```
+
+Every per-layer/per-node array (`h`, `T`, `P_g`, `Theta_LL`,
+`DeltZ` itself) is ordered **bottom-first**: index 0 is the deepest
+layer, index `NL-1` the shallowest (matches the original MATLAB
+layout, 1-based there vs. 0-based here). `Sim_Theta`/`Sim_Temp`
+(t01-t04's own output) are the one exception -- `ObservationPoints()`
+reverses them to **surface-first** for easier plotting. Always check
+which convention an array uses before indexing it by depth.
+
+## Three coupled equations, solved by Newton iteration
+
+| Equation | Unknown | What it represents |
+|---|---|---|
+| Richards (mass) | `h` -- matric potential (cm) | Liquid water flow: gravity + potential gradient + root uptake. |
+| Energy balance | `T` -- temperature (degC) | Conduction + heat carried by moving water/vapour. |
+| Dry-air transport | `P_g` -- soil air pressure (Pa) | Air displaced by infiltration + pressure-driven vapour transport. |
+
+Each is a 1-D PDE, discretized with linear finite elements in space
+and solved implicitly with the Thomas algorithm in time. The three are
+coupled through their coefficients, not solved simultaneously: every
+hourly step runs a **Newton iteration** that solves `h`, then
+`P_g`, then `T` in sequence, repeating (up to 30 times) until the
+solution stabilizes.
+
+```text
+SOIL2 (moisture, temperature-corrected) -> transport coefficients
+  -> hPARM/h_MAT/h_EQ/h_BC/hh_Solve          (solve h)
+  -> AirPARM/Air_MAT/Air_EQ/Air_BC/Air_Solve  (solve P_g)
+  -> EnrgyPARM/Enrgy_MAT/Enrgy_EQ/Enrgy_BC/Enrgy_Solve (solve T)
+  -> converged (max change < 0.001)? if not, repeat
+```
+
+`hPARM`'s output is computed once per iteration and reused by both
+`AirPARM` and `EnrgyPARM` afterward -- in the original MATLAB this
+happens through shared global variables; this port makes it an
+explicit function argument instead (a real bug this made visible and
+fixed during the R port -- see `hPARM.R`'s docstring).
+
+## The soil-water retention curve
+
+`CondL_h()` (van Genuchten 1980 + Mualem 1976) is what turns matric
+potential into moisture content -- the relationship every soil
+parameter in t03 acts through:
+
+```python
+import numpy as np
+from stemmus import Constants
+from stemmus.CondL_h import CondL_h
+
+co = Constants()
+h_test = -np.logspace(0, 5, 60)
+
+def theta_at(hv):
+    r = CondL_h(hh=np.array([hv, hv]), h=np.array([hv, hv]),
+                TT=np.array([20.0, 20.0]), T=np.array([20.0, 20.0]),
+                Theta_L=np.zeros((1, 2)), Theta_r=np.array([co["ResidualMC"][0]]),
+                Theta_s=np.array([co["SaturatedMC"][0]]), Alpha=np.array([co["Coefficient_Alpha"][0]]),
+                n=np.array([co["Coefficient_n"][0]]), POR=np.array([co["porosity"][0]]),
+                Ks=np.array([co["SaturatedK"][0]]), Thmrlefc=True, KIT=True, CKTN=co["CKTN"])
+    return r["Theta_LL"][0, 0]
+
+theta_vals = np.array([theta_at(h) for h in h_test])
+
+import matplotlib.pyplot as plt
+plt.plot(-h_test, theta_vals, lw=2, color="steelblue")
+plt.xscale("log")
+plt.xlabel("|Matric potential| (cm, log scale)"); plt.ylabel("Liquid moisture content")
+plt.title("Van Genuchten retention curve (real reference soil)")
+```
+
+![Real output: the classic S-shaped retention curve.](_figures/t05_retention_curve.png){fig-alt="Van Genuchten water retention curve for the real reference soil, real output"}
+
+This is the same shape every soil-hydraulics textbook shows: nearly
+flat near saturation, steep through the middle range, then flattening
+again near the residual moisture content.
+
+## Boundary-condition codes
+
+Each equation needs a top and bottom boundary condition, set once by
+`StartInit()` as small integer codes:
+
+```python
+from stemmus import StartInit
+si = StartInit(co)
+print("Moisture (h):       top =", si["NBCh"], " bottom =", si["NBChB"])
+print("Energy (T):         top =", si["NBCT"], " bottom =", si["NBCTB"])
+print("Air pressure (P_g): top =", si["NBCP"], " bottom =", si["NBCPB"])
+```
+
+```text
+Moisture (h):       top = 3  bottom = 2
+Energy (T):         top = 1  bottom = 1
+Air pressure (P_g): top = 3  bottom = 2
+```
+
+`top=3` (moisture, air pressure) means atmospheric forcing -- real
+weather drives the surface directly. `top=1` (energy) means a
+specified (measured) surface temperature. Both bottom boundaries are
+simple, fixed conditions (no-flow for moisture, a fixed 19.8degC for
+energy, escape for air pressure) -- 300cm down, the real daily weather
+signal has essentially no direct influence left.
+
+## Next
+
+- **t06**: the numerical-fragility debugging story -- what happened,
+  and what it teaches, when this port was checked against the
+  original model and its R sibling hour by hour, all the way out.

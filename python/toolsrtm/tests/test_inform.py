@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from toolsrtm import inform
+from toolsrtm.inform import foursail_t_s, foursail_t_o
 
 REFDATA = Path(__file__).parent / "refdata"
 
@@ -39,3 +40,28 @@ def test_inform_matches_r_typelidf1():
     rsoil = np.full(2101, 0.15)
     out = inform(_make_lut(TypeLidf=1, LIDFa=-0.35, LIDFb=-0.15), rsoil, leaf_model="PROSPECT-D")
     np.testing.assert_allclose(out, ref["r_forest"].to_numpy(), rtol=1e-6, atol=1e-9)
+
+
+def test_crown_transmittance_is_unity_without_canopy():
+    lut = _make_lut(TypeLidf=2, LIDFa=55, LIDFb=0)
+    lut["LAI"] = -1  # FourSAIL's bare-soil branch
+    rsoil = np.array([0.1, 0.3])
+    rleaf = np.array([0.1, 0.2])
+    tleaf = np.array([0.2, 0.1])
+    np.testing.assert_allclose(foursail_t_s(lut, rsoil, rleaf, tleaf), 1)
+    np.testing.assert_allclose(foursail_t_o(lut, rsoil, rleaf, tleaf), 1)
+
+
+def test_crown_transmittance_does_not_return_reflectance():
+    lut = _make_lut(TypeLidf=2, LIDFa=55, LIDFb=0)
+    lut["LAI"] = 4
+    rsoil = np.array([0.1, 0.3])
+    rleaf = np.array([0.1, 0.2])
+    tleaf = np.array([0.2, 0.1])
+    for skyl in (0, 0.4, 1):
+        lut["skyl"] = skyl
+        for out in (foursail_t_s(lut, rsoil, rleaf, tleaf),
+                    foursail_t_o(lut, rsoil, rleaf, tleaf)):
+            assert np.all(np.isfinite(out))
+            assert np.all((out > 0) & (out < 1))
+            assert not np.allclose(out, rsoil)

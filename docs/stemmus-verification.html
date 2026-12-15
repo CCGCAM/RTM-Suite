@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STEMMUS: R vs Python cross-language verification — RTM-Suite (draft)</title>
+<style>
+  :root { --brand:#0f3d5c; --brand-light:#1a6ea8; --text-muted:#5c6b76; --border-soft:#e1e7ea; --bg-light:#f5f8fa; --radius-lg:14px; --radius-sm:10px; --card-shadow:0 1px 3px rgba(15,61,92,0.08); }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; color: #1c2b33; background: #fff; line-height: 1.5; }
+  .navbar { position: sticky; top: 0; z-index: 999; background: var(--brand); color: #fff; }
+  .nav-container { max-width: 1180px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  .nav-logo { font-size: 17px; font-weight: 600; letter-spacing: 0.02em; }
+  .nav-logo span { display: block; font-size: 11px; font-weight: 400; color: rgba(255,255,255,0.7); letter-spacing: 0.04em; }
+  .nav-links { display: flex; gap: 22px; align-items: center; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; flex-wrap: wrap; }
+  .nav-links a { color: #fff; opacity: 0.85; transition: opacity 0.2s; }
+  .nav-links a:hover, .nav-links a.active { opacity: 1; }
+  .nav-links a.active { border-bottom: 2px solid #fff; }
+  .draft-banner { background: #fff3e0; color: #8a4b00; text-align: center; font-size: 13px; font-weight: 600; padding: 8px 16px; letter-spacing: 0.02em; }
+  .wrap { max-width: 1020px; margin: 0 auto; padding: 40px 24px 80px; }
+  a { color: var(--brand-light); }
+  h1 { font-size: 28px; margin: 0 0 8px; color: var(--brand); }
+  .subtitle { color: var(--text-muted); font-size: 15px; max-width: 760px; margin-bottom: 22px; }
+  h2 { font-size: 21px; color: var(--brand); margin: 46px 0 6px; scroll-margin-top: 20px; }
+  h2 .kicker { display: block; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--brand-light); margin-bottom: 3px; }
+  h3 { font-size: 15.5px; color: var(--brand); margin: 22px 0 6px; }
+  .desc { color: var(--text-muted); font-size: 14px; max-width: 760px; margin-bottom: 18px; }
+  .card { background: #fff; border: 1px solid var(--border-soft); border-radius: var(--radius-lg); box-shadow: var(--card-shadow); padding: 22px; margin-bottom: 10px; }
+  .card img { width: 100%; height: auto; border-radius: 8px; display: block; }
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border-soft); }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+  td:first-child { color: var(--text-muted); }
+  code { background: var(--bg-light); padding: 1px 5px; border-radius: 4px; font-size: 0.92em; }
+  .back { display: inline-block; margin-bottom: 24px; font-size: 13px; }
+  .r2-badge { display: inline-block; background: #e8f5e9; color: #1b5e20; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+  .warn-badge { display: inline-block; background: #fff3e0; color: #8a4b00; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+  .toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px; }
+  .toc a { display: inline-block; background: var(--bg-light); border: 1px solid var(--border-soft); border-radius: 999px; padding: 6px 14px; font-size: 13px; color: var(--brand); text-decoration: none; }
+  .toc a:hover { border-color: var(--brand-light); }
+  .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 18px 0 8px; }
+  .stat-card { background: var(--bg-light); border-radius: var(--radius-sm); padding: 14px 16px; }
+  .stat-card .n { font-size: 22px; font-weight: 700; color: var(--brand); }
+  .stat-card .lbl { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<div class="draft-banner">DRAFT PREVIEW &mdash; this section is not yet on the public site. It merges into <code>docs/comparison.html</code> once STEMMUS's place in RTM-Suite (integrated into SCOPEinR, or a new package) is decided.</div>
+
+<header class="navbar">
+  <div class="nav-container">
+    <div class="nav-logo">RTM-Suite<span>Radiative transfer modelling, R + Python</span></div>
+    <nav class="nav-links">
+      <a href="index.html#packages">Packages</a>
+      <a href="index.html#install">Install</a>
+      <a href="index.html#docs">Documentation</a>
+      <a href="index.html#tutorials">Tutorials</a>
+      <a href="index.html#comparisons" class="active">Comparisons</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+  <a class="back" href="index.html">&larr; RTM-Suite home</a>
+  <h1>STEMMUS &mdash; R vs Python cross-language verification</h1>
+  <p class="subtitle">The same treatment as every other model on this page: independent implementations, run side by side, compared directly. STEMMUS is a time-stepping soil water&ndash;heat&ndash;air transfer model rather than a per-simulation radiative-transfer LUT, so the comparison axis is <strong>soil node &times; hour</strong> instead of <strong>wavelength &times; simulation</strong> &mdash; both R and Python run the same real 2013 reference simulation independently, and every state variable at every node, every hour, is compared.</p>
+
+  <div class="toc">
+    <a href="#stemmus">STEMMUS state variables</a>
+    <a href="#stemmus-notes">Scope &amp; known limitation</a>
+    <a href="#stemmus-reproduce">Reproduce this yourself</a>
+  </div>
+
+  <div class="summary-grid">
+    <div class="stat-card"><div class="n">3,420</div><div class="lbl">node &times; hour comparisons per variable (38 nodes &times; 90 hours)</div></div>
+    <div class="stat-card"><div class="n">3 / 3</div><div class="lbl">state variables (h, T, P_g), R&sup2;=1.0</div></div>
+    <div class="stat-card"><div class="n">&asymp;10<sup>-10</sup></div><div class="lbl">typical RMSE, matric potential (cm)</div></div>
+    <div class="stat-card"><div class="n">955 / 2447</div><div class="lbl">hours independently confirmed vs. the original MATLAB/Octave model</div></div>
+  </div>
+
+  <h2 id="stemmus"><span class="kicker">R vs Python</span>Soil water, heat &amp; air transfer &mdash; STEMMUS</h2>
+  <p class="desc">90 hourly time steps of the real 2013 reference simulation (37 soil layers, 38 nodes), run independently in <code>STEMMUS-R</code> and <code>STEMMUS-Python</code> from the same initial profile and meteorological forcing &mdash; including the first real precipitation event in the record (hour 80&ndash;82). All three coupled state variables compared at every node, every hour: matric potential (<code>h</code>, the Richards equation's unknown), temperature (<code>T</code>), and soil air pressure (<code>P_g</code>).</p>
+  <div class="card">
+    <img src="assets/comparison_stemmus_R_vs_Python.png" alt="Left: scatter plot of R vs Python matric potential across 38 nodes and 90 hours, all points on the 1:1 line, R2=1.00000000. Right: surface-node matric potential over 90 hours, R (black) and Python (red dashed) fully overlapping, with the real rain event at hour 80-82 shaded.">
+    <table>
+      <tr><th>State variable</th><th>Comparisons</th><th>RMSE</th><th>Max abs diff</th><th>R&sup2;</th></tr>
+      <tr><td>h &mdash; matric potential (cm)</td><td>3,420</td><td>1.9 &times; 10<sup>-10</sup></td><td>2.1 &times; 10<sup>-9</sup></td><td class="r2-badge">1.00000000</td></tr>
+      <tr><td>T &mdash; temperature (degC)</td><td>3,420</td><td>3.8 &times; 10<sup>-14</sup></td><td>2.1 &times; 10<sup>-13</sup></td><td class="r2-badge">1.00000000</td></tr>
+      <tr><td>P_g &mdash; soil air pressure (Pa)</td><td>3,420</td><td>5.0 &times; 10<sup>-9</sup></td><td>1.9 &times; 10<sup>-8</sup></td><td class="r2-badge">1.00000000</td></tr>
+    </table>
+  </div>
+
+  <h2 id="stemmus-notes"><span class="kicker">Scope</span>What this covers, and what it doesn't yet</h2>
+  <p class="desc">This 90-hour window was chosen because both ports also independently match a real GNU Octave execution of the original MATLAB model to 7&ndash;10 significant figures across it (not just each other) &mdash; the strongest form of verification available. Both ports have also been separately confirmed to track that same Octave reference within ordinary floating-point noise through real hour 955 (about 40 days, three real rain events).</p>
+  <p class="desc"><span class="warn-badge">Known limitation</span> &nbsp;A full 2447-hour run does not currently complete without numerical divergence, starting around real hour 956 (a sustained 12-hour rain event pushes a naturally tiny soil-air-pressure pivot to the edge of the solver's precision). This is a property of the coupled nonlinear model's sensitivity to last-bit floating-point differences between math libraries, not a translation error &mdash; confirmed by comparing intermediate values directly against the original MATLAB/Octave source at every step. Full write-up in the internal verification notes.</p>
+
+  <h2 id="stemmus-reproduce">Reproduce this yourself</h2>
+  <p class="desc">Same two-script pattern as every other comparison on this page: an R script runs the reference simulation and writes its output, and a companion Python script reads that output, runs the same simulation independently, and produces the figure + error stats above.</p>
+  <div class="card" style="padding: 16px 22px;">
+    <code># STEMMUS, 90-hour real reference simulation</code><br>
+    <code>Rscript compare_R_Python_stemmus.R</code><br>
+    <code>python compare_R_Python_stemmus.py</code>
+  </div>
+</div>
+</body>
+</html>

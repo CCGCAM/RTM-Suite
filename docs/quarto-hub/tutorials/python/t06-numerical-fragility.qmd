@@ -1,0 +1,160 @@
+---
+title: "06. Numerical Fragility: A Real Debugging Story"
+format:
+  html:
+    toc: true
+---
+
+
+Every other tutorial in this series shows STEMMUS working. This one is
+about a place it *doesn't* quite work, why, and what that teaches
+about verifying a scientific model port. It's here because the honest
+answer is more useful than a tidy one. (See the R port's
+`t06-numerical-fragility` for the original write-up of this
+investigation -- this is the Python side of the same story.)
+
+## The claim: three implementations agree
+
+Every function in `stemmus/` was translated directly from the
+already-Octave-verified R port (not from MATLAB directly), using a
+systematic, mechanical 0-based index-shift rule (documented in
+`h_MAT.py`'s module docstring) rather than re-deriving the physics
+by hand -- which is exactly why it introduced **zero new translation
+bugs**: every spot-check against the R port and the real Octave
+reference passed on the first or second try. `MainLoop()` itself
+matches the R port's own already-verified output to 7-10 significant
+figures for at least the first 85 real hourly time steps, spanning a
+real 2013 rain event.
+
+## Where it breaks
+
+The R port's full 2447-hour run does not complete: it diverges at real
+hour 956, four hours into the first *sustained* rain event (hour
+952-964, 12 hours). The proximate cause, traced in detail on the R
+side: the soil-air-pressure equation's Thomas-algorithm solve hits a
+bottom-boundary pivot of about `6e-11` -- small enough that dividing
+by it amplifies ordinary floating-point noise into a runaway blow-up
+within a few more Newton iterations. That tiny pivot is real physics
+(low air permeability in a fairly wet deep layer at that point in the
+run), not a bug -- confirmed by checking that `Air_MAT` matches the
+original MATLAB source exactly.
+
+The real Octave reference run does **not** fail at hour 956. Two runs
+of the same physics, from bit-identical starting conditions, land in
+qualitatively different states -- one stable, one blown up -- 956
+hours later. Tracing the bottom-layer moisture content hour by hour
+against Octave shows this is not a smooth drift: the gap between R and
+Octave jumps by roughly two orders of magnitude in a single step,
+right at the *second* real rain event (hour 223-227), then grows
+further at each subsequent rain event.
+
+## The smoking gun: R and Python fail *identically*
+
+This port's own long run settles the question the R tutorial had left
+open. Running `MainLoop` all the way out (`max_KT=None`) with
+`verbose=True` and comparing against the same run in R:
+
+```python
+from stemmus import Constants, StartInit, MainLoop
+co = Constants()
+si = StartInit(co)
+res = MainLoop(co, si, max_KT=957, verbose=True)
+```
+
+```text
+           R                    Python
+KT=951   KIT=5                KIT=5
+KT=952   KIT=30 (cap!)        KIT=30 (cap!)
+KT=953   KIT=25               KIT=25
+KT=954   KIT=20               KIT=20
+KT=955   KIT=17               KIT=17
+KT=956   FAILS                (converges, barely)
+KT=956+                       FAILS (a few hours later)
+```
+
+**R and Python need the exact same number of Newton iterations, hour
+by hour, all the way into the crisis** -- including hitting the
+30-iteration cap at the exact same hour (952, the very start of the
+12-hour storm) and converging in successively fewer iterations (25,
+20, 17) at the exact same rate, in two completely independent runs of
+two independently ported implementations. That is not something two
+languages' different floating-point rounding produces by coincidence
+over 20+ consecutive hours.
+
+What this means: **the model itself is on a knife's edge during this
+specific real storm**, in a way that isn't specific to either
+language's arithmetic. The 12-hour, ~2cm rain event at hour 952-964 is
+the single largest, most sustained event in the whole 2013 record, and
+it pushes the fixed-timestep, capped-iteration Newton solver right to
+the edge of its 30-iteration budget in *both* independent ports. The
+real Octave run apparently sits just barely on the stable side of that
+same edge -- consistent with a genuinely fragile numerical regime that
+different (but individually correct) floating-point rounding can tip
+either way, rather than three implementations disagreeing about the
+physics. Python fails a few hours later than R (an `overflow
+encountered in exp` inside `SOIL2`, not the same `hPARM` subscript
+error R hits first) -- a different failure signature, same underlying
+crisis.
+
+## Where this was found before, in isolation
+
+This is not the first time this port surfaced this kind of fragility.
+`hPARM`'s own docstring documents an exact-equality check
+(`DhU != 0`) that is sensitive to the very last bit of a
+floating-point subtraction; `SOIL2`'s `hh` round-trip
+(`hh = COR*hh; hh = hh/COR`) is not a bit-exact no-op, and perturbs
+`hh` at node 20 by 2 ULPs -- confirmed directly, and reproduced
+exactly by this Python port:
+
+```python
+from stemmus.Constants import Constants
+from stemmus.StartInit import StartInit
+
+co = Constants()
+si = StartInit(co)
+print(f"h[19]  = {si['h'][19]!r}")
+print(f"hh[19] = {si['hh'][19]!r}")
+print("Identical?", si["h"][19] == si["hh"][19])
+```
+
+```text
+h[19]  = -2000.2418560165775
+hh[19] = -2000.2418560165777
+Identical? False
+```
+
+(Node index 19 here, 0-based, is the same physical node as R's node 20,
+1-based -- see t05 for the indexing convention.)
+
+Both of those are real, reproducible artifacts of the *original*
+MATLAB model's own numerical design -- not translation mistakes. The R
+port fixed exactly one real translation bug that *masqueraded* as this
+kind of fragility (a moisture-derivative term silently zeroed every
+timestep -- see the R port's `hPARM.R` docstring), and one systemic
+one (`isTRUE()` vs. MATLAB truthiness, which Python's own native
+truthiness sidesteps entirely, needing no equivalent fix here).
+Telling a real bug apart from this kind of chaos took tracing actual
+intermediate values against a real Octave run at every step, not just
+re-reading the formulas more carefully.
+
+## The practical takeaway
+
+- A full 2447-hour run is not currently reproducible bit-for-bit past
+  hour ~955 in R, and Python fails a few hours later in the same storm
+  rather than completing cleanly either. Truncate with `max_KT` for
+  demonstrations, or treat a divergence as expected once you're deep
+  into the hour 952-964 event specifically.
+- The identical Newton-iteration counts, hour by hour, into the
+  failure is the key piece of evidence here: it turns "which language
+  rounds differently" into "this specific real storm is genuinely
+  hard for this fixed-timestep solver," a claim about the *model*,
+  confirmed by two independent implementations rather than assumed
+  from one.
+- When two "faithful" ports of the same nonlinear PDE model disagree
+  after a long run, the right first question is not "which one has
+  the bug" -- it may be that neither does, and the honest answer is a
+  documented, disclosed limitation rather than a forced fix. Here, the
+  stronger evidence (matching iteration counts) turned an initial "it's
+  probably floating-point chaos" guess into a much more specific,
+  falsifiable claim about exactly where and why the model struggles --
+  worth doing whenever the first explanation is a shrug.

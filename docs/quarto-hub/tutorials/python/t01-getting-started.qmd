@@ -1,0 +1,105 @@
+---
+title: "01. Getting Started with STEMMUS"
+format:
+  html:
+    toc: true
+---
+
+
+## What you will learn
+
+- Run a STEMMUS simulation with one function call: `get_stemmus()`.
+- What comes back, and which parts of it you'll actually use.
+- What's important to know before changing anything (units, the
+  hourly timestep, what "the default soil" is).
+
+## Concept
+
+**STEMMUS** simulates water, heat, and air moving down through a soil
+profile, hour by hour, driven by real weather. It is **not** a
+radiative-transfer model like `toolsrtm` -- it never produces a
+reflectance spectrum. What it produces is a physically consistent
+time series of soil moisture, soil temperature, and soil air pressure
+at every depth, which is exactly the kind of input a soil-reflectance
+model like MARMIT normally has to guess at with a single fixed number
+(see t04).
+
+## Python function used in this tutorial
+
+| Function | Key arguments |
+|---|---|
+| `get_stemmus()` | `Theta_r`, `Theta_s`, `Alpha`, `n`, `Ks` (soil-hydraulic parameters, defaulting to the real reference loam), `max_KT` (hours to simulate, default 90), `data_dir`. Returns a dict: `hhh`/`TTT`/`P_ggg` (matric potential/temperature/air pressure, one row per soil node, one column per hour), `Sim_Theta` (liquid moisture, one row per hour, one column per layer), `Precip_ts` (this hour's rain rate). |
+
+## Run the example
+
+```python
+from stemmus import get_stemmus
+
+res = get_stemmus(max_KT=90)   # default soil, 90 hours (~3.75 days)
+print(f"Ran {res['KT']} hourly time steps, {res['hhh'].shape[0]} soil nodes.")
+print(f"Surface matric potential at hour 90: {res['hhh'][-1, -1]:.0f} cm")
+```
+
+```text
+Ran 90 hourly time steps, 38 soil nodes.
+Surface matric potential at hour 90: -10217 cm
+```
+
+```python
+import matplotlib.pyplot as plt
+
+hour = range(1, res["KT"] + 1)
+fig, axes = plt.subplots(1, 2, figsize=(10, 4.5))
+axes[0].plot(hour, res["hhh"][-1, :], lw=2, color="steelblue")
+axes[0].set_xlabel("Hour"); axes[0].set_ylabel("Surface matric potential, h (cm)")
+axes[0].set_title("Surface wetness")
+axes[1].plot(hour, res["TTT"][-1, :], lw=2, color="firebrick")
+axes[1].set_xlabel("Hour"); axes[1].set_ylabel("Surface temperature (degC)")
+axes[1].set_title("Surface temperature")
+```
+
+![Real output: a daily heating/cooling cycle driving a daily drying/rewetting cycle, interrupted once by a real rain event.](_figures/t01_diurnal_cycle.png){fig-alt="Surface matric potential and surface temperature over 90 hours, real output, showing a diurnal cycle and one rain event"}
+
+## Interpretation
+
+Both panels trace the same story from two angles: the soil dries
+fastest right as temperature peaks each afternoon. Two things break
+the pattern: a real rain event around hour 80-82 (the sharp upward
+spike in `h`, toward wetter values), and an unusually hot day around
+hour 60-65 that drives the deepest dry-down of the run (`h` down
+near -35,000cm). Both are real signals from the 2013 field campaign
+this model is calibrated against, not simulation artifacts.
+
+## Important to know before you change anything
+
+- **`h` (matric potential) is in centimetres and is almost always
+  strongly negative** -- -100cm is fairly moist, -10,000cm is quite
+  dry, -100,000cm is STEMMUS's numerical dry limit. It is *not* a
+  depth or a pressure in the everyday sense.
+- **The timestep is fixed at one hour.** `max_KT` counts hours, not
+  days.
+- **The default soil is a real, specific loam** (from the 2013 field
+  campaign this model was built for) -- `get_stemmus()`'s defaults
+  are that soil's actual measured parameters, not arbitrary round
+  numbers. t03 shows what changing them does.
+- **`max_KT=90` is a deliberately safe, short window.** The real
+  reference run is 2447 hours (~102 days), but a genuine numerical
+  fragility appears around hour 956 during the year's biggest storm --
+  see t06 before running much longer than a few hundred hours.
+
+## Try it yourself
+
+- Change `max_KT` to 200 and see the moisture/temperature cycle
+  continue across more days.
+- Look at a different soil node instead of the surface: `res["hhh"][0, :]`
+  is the *bottom* of the column (300cm deep) -- compare how much (or
+  little) it moves compared to the surface.
+
+## Next
+
+- **t02**: what actually drives the variation you just saw (weather
+  forcing, and a closer look at a real rain event).
+- **t03**: sensitivity analysis -- systematically change the soil
+  parameters and see how the response changes.
+- **t04**: a real application -- using STEMMUS's moisture output to
+  drive a dynamic soil-reflectance spectrum with MARMIT.

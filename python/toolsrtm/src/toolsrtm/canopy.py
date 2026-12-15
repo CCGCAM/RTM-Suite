@@ -396,6 +396,8 @@ class FourSAILResult:
     rsot: np.ndarray  # bi-directional reflectance factor
     rddt: np.ndarray  # bi-hemispherical reflectance factor
     rsdt: np.ndarray  # directional-hemispherical reflectance factor (solar)
+    TSD: np.ndarray  # direct-to-hemispherical crown transmittance with soil interaction
+    TDD: np.ndarray  # diffuse-to-hemispherical crown transmittance with soil interaction
 
 
 def _foursail_scattering_core(
@@ -477,7 +479,9 @@ def _foursail_scattering_core(
         rsdt = rsoil.copy()
         rdot = rsoil.copy()
         rsot = rsoil.copy()
-        return FourSAILResult(rdot=rdot, rsot=rsot, rddt=rddt, rsdt=rsdt)
+        transmission = np.ones_like(rsoil)
+        return FourSAILResult(rdot=rdot, rsot=rsot, rddt=rddt, rsdt=rsdt,
+                              TSD=transmission, TDD=transmission)
 
     tss = np.exp(-ks * lai)
     too = np.exp(-ko * lai)
@@ -526,7 +530,11 @@ def _foursail_scattering_core(
     rsost = rsos + tsstoo * rsoil
     rsot = rsost + rsodt
 
-    return FourSAILResult(rdot=rdot, rsot=rsot, rddt=rddt, rsdt=rsdt)
+    TSD = tss + (tsd + tss * rsoil * rdd) / dn
+    TDD = tdd / dn
+
+    return FourSAILResult(rdot=rdot, rsot=rsot, rddt=rddt, rsdt=rsdt,
+                          TSD=TSD, TDD=TDD)
 
 
 def foursail_core(

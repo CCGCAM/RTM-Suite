@@ -1,0 +1,135 @@
+---
+title: "04. A Real Application: Dynamic Soil Reflectance with MARMIT"
+format:
+  html:
+    toc: true
+---
+
+
+## What you will learn
+
+- Why every radiative-transfer simulation needs a soil reflectance
+  spectrum, and why a single fixed one is usually a simplification.
+- How to turn STEMMUS's simulated surface moisture into a MARMIT
+  wet-soil spectrum.
+- How much the soil spectrum actually changes across a single real
+  rain event -- not a hypothetical range, an observed one.
+
+## Concept
+
+`toolsrtm.canopy.foursail()` (and every other canopy model in this
+suite) needs a soil reflectance spectrum (`rsoil`) as an input --
+normally a single fixed value, either measured once or a generic
+default. That's a real simplification: real soil reflectance changes
+substantially with moisture (wet soil is darker, with deeper water-
+absorption features), and real soil moisture changes hour to hour.
+STEMMUS supplies exactly the missing piece: a physically simulated,
+time-varying surface moisture value to drive
+`toolsrtm.marmit.get_marmit_rsoil()` instead of guessing at one number.
+
+MARMIT's own inputs are `L` (wet-layer thickness, cm) and `eps`
+(fraction of the surface that is wet, 0-1) -- not volumetric moisture
+content directly. This tutorial uses STEMMUS's simulated **relative
+saturation** at the surface layer, `Se = (Theta - Theta_r) / (Theta_s
+- Theta_r)`, as a simple, transparent proxy for `eps` (holding
+`L` fixed at MARMIT's own default). A more rigorous coupling would
+fit `L`/`eps` to match a target gravimetric SMC -- a natural next
+step, not attempted here.
+
+## Functions used in this tutorial
+
+| Function | Package | What it does |
+|---|---|---|
+| `get_stemmus()` | stemmus | Simulates surface moisture over time (t01-t03). |
+| `get_marmit_rsoil()` | toolsrtm | Simulated wet-soil reflectance spectrum from `L`/`eps`. |
+
+## Run the example
+
+```python
+from stemmus import get_stemmus, Constants
+from toolsrtm.marmit import get_marmit_rsoil
+
+res = get_stemmus(max_KT=90)
+co = Constants()
+
+# Surface relative saturation over time (Sim_Theta col 0 = surface, see t02)
+Theta_r = co["ResidualMC"][0]; Theta_s = co["SaturatedMC"][0]
+Se_surface = (res["Sim_Theta"][:, 0] - Theta_r) / (Theta_s - Theta_r)
+print("Surface relative saturation (Se) range:", Se_surface.min(), Se_surface.max())
+
+# eps here is STEMMUS's own simulated Se_surface -- this line IS the STEMMUS -> MARMIT coupling.
+soil_before = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se_surface[74]))  # hour 75, before rain
+soil_during = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se_surface[80]))  # hour 81, during rain
+soil_after = get_marmit_rsoil(soil_id=1, L=0.05, eps=float(Se_surface[84]))   # hour 85, after rain
+```
+
+```text
+Surface relative saturation (Se) range: 0.1236 0.3837
+```
+
+```python
+import matplotlib.pyplot as plt
+
+plt.figure(figsize=(8, 5))
+plt.plot(soil_before.wavelength, soil_before.rsoil_wet, color="peru", lw=2, label="hour 75, before rain (driest)")
+plt.plot(soil_after.wavelength, soil_after.rsoil_wet, color="darkorange", lw=2, label="hour 85, after rain")
+plt.plot(soil_during.wavelength, soil_during.rsoil_wet, color="steelblue", lw=2, label="hour 81, during rain (wettest)")
+plt.xlabel("Wavelength (nm)"); plt.ylabel("Soil reflectance")
+plt.title("STEMMUS-driven dynamic soil reflectance (MARMIT)")
+plt.legend()
+```
+
+![Real output: the wettest moment is visibly darker across the whole spectrum, with deeper water-absorption features near 1400/1900nm.](_figures/t04_marmit_spectra.png){fig-alt="Soil reflectance spectra simulated by MARMIT at three points around a real STEMMUS-simulated rain event, real output"}
+
+## Interpretation
+
+The wettest moment (hour 81) is visibly darker across the whole
+spectrum than either dry moment -- the well-known soil-darkening
+effect of moisture, reproduced here from a physically simulated
+infiltration event rather than an assumed value. The two drier curves
+(before and just after the rain) sit almost on top of each other,
+because -- as t02 showed -- this small rain event (0.25cm/hour, 3
+hours) only wets the top few cm of soil and drains/re-dries quickly,
+so the surface layer's relative saturation barely changes between
+hour 75 and hour 85. A bigger storm (t02's "try it yourself", the hour
+952-964 event) would push `eps` much higher for much longer and
+separate the curves far more.
+
+```python
+import numpy as np
+rmse = float(np.sqrt(np.mean((soil_during.rsoil_wet - soil_before.rsoil_wet) ** 2)))
+print("RMSE between driest and wettest simulated spectrum:", round(rmse, 4))
+```
+
+```text
+RMSE between driest and wettest simulated spectrum: 0.0279
+```
+
+That RMSE is the concrete cost of assuming a single fixed soil
+spectrum through a rain event that STEMMUS shows really happened --
+worth comparing against whatever reflectance difference your own
+downstream analysis (a vegetation index, a canopy-model inversion)
+actually cares about.
+
+## Try it yourself
+
+- Repeat this with the driest run from t03 (`Ks=2` cm/day, which
+  reached STEMMUS's numerical dry limit) as `soil_before`, and a
+  bigger rain event as `soil_during` -- the contrast should be much
+  larger than the one shown here.
+- Try `version="marmit2"` in `get_marmit_rsoil()`, which
+  additionally accounts for soil particle size/refractive index, and
+  see how much (or little) it changes the result for this soil.
+
+## Next
+
+- **t07**: keep going with this exact idea -- carry the soil spectrum
+  through a full canopy (fourSAIL2), and see how canopy cover controls
+  whether STEMMUS's moisture signal survives to a satellite band.
+- **t08**: the same chain again, but for solar-induced fluorescence
+  (SIF) instead of reflectance.
+- **t05**: for readers who want it, what's actually happening inside
+  STEMMUS between these function calls (the coupled equations, the
+  Newton iteration).
+- **t06**: the numerical-fragility debugging story -- a real, honest
+  look at where and why this port (and the original model) struggles.
