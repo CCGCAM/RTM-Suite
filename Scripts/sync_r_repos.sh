@@ -61,6 +61,9 @@ sync_one() {
     -name "*.Rproj.user" -o \
     -name "*.tar.gz" \
   \) -delete
+  # Session notes / handoffs are local-only -- never publish them.
+  find "$stage" -type d -name "_sessions" -exec rm -rf {} + 2>/dev/null || true
+  find "$stage" -type f \( -iname "*SESSION*.md" -o -iname "*HANDOFF*.md" \) -delete
 
   # 2. Clone the current GitLab repo, keeping its history.
   rm -rf "$dst"

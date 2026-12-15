@@ -53,6 +53,9 @@ sync_one() {
   mkdir -p "$stage"
   cp -r "$src/." "$stage/"
   find "$stage" -type d \( -name ".git" -o -name "__pycache__" -o -name "*.egg-info" -o -name ".pytest_cache" \) -exec rm -rf {} + 2>/dev/null || true
+  # Session notes / handoffs are local-only -- never publish them.
+  find "$stage" -type d -name "_sessions" -exec rm -rf {} + 2>/dev/null || true
+  find "$stage" -type f \( -iname "*SESSION*.md" -o -iname "*HANDOFF*.md" \) -delete
   printf '__pycache__/\n*.egg-info/\n.pytest_cache/\n*.pyc\nbuild/\ndist/\n' > "$stage/.gitignore"
 
   # 2. Clone the current GitHub repo, keeping its history.
