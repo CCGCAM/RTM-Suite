@@ -70,13 +70,16 @@ modis_bands <- get.spectral.convolution.rfl(
 cat("MODIS bands:", nrow(modis_bands), "\n")
 ```
 
-**A real, documented gotcha with this path**: for MODIS/Landsat/Sentinel-3
-OLCI specifically, the bundled SRF tables are column-ordered by natural
-band number rather than by true center wavelength -- confirmed once,
-fixed at the package source (see `NEWS`/package changelog for the R
-bug-fix history); using `get.spectral.convolution.rfl()`'s own band-order
-output (as above) rather than re-deriving indices by hand avoids re-
-hitting it.
+The bands come back in the order of the sensor's `wl_smac` (the order of
+its SMAC coefficients), which for MODIS and Sentinel-3 OLCI is not sorted by
+wavelength. Their SRF tables are stored in alphabetical band order
+(10, 11, ..., 19, 1, ...) and OLCI's SRF wavelengths are not whole
+nanometres; the function handles both (fixed in this version, see `NEWS`).
+Sort by `wave` before plotting:
+
+```{r rfl-modis-sorted}
+head(modis_bands[order(modis_bands$wave), ])
+```
 
 ## 3. No measured SRF: Gaussian approximation
 

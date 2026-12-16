@@ -381,10 +381,14 @@ convolve_smac_sensor <- function(wl_native, refl_native, sensor_obj) {
   nbands <- ncol(wl_srf)
 
   id_map <- as.numeric(sensor_obj$id_smac_in_all)
-  band_labels <- sensor_obj$band_id_smac
-  has_labels <- length(band_labels) == nbands && all(grepl("Band[[:space:]]*[0-9]+", band_labels))
+  band_labels <- as.character(sensor_obj$band_id_smac)
+  # First number in each label ("Band 7  (SWIR)", "Band Oa7  (VIS)"). The labels
+  # contain non-standard spaces, so a "Band[[:space:]]*[0-9]+" pattern does not
+  # match them; that used to drop Landsat-7 band 7 and MODIS band 26.
+  first_number <- regmatches(band_labels, regexpr("[0-9]+", band_labels))
+  has_labels <- length(band_labels) == nbands && length(first_number) == nbands
   natural_band_no <- if (has_labels) {
-    as.numeric(regmatches(band_labels, regexpr("[0-9]+", band_labels)))
+    as.numeric(first_number)
   } else {
     # No descriptive labels (Sentinel-2): id_smac_in_all is a direct 1:nbands
     # identity permutation into wl_smac already.
@@ -432,12 +436,9 @@ convolve_srf_sensor <- function(wl_native, refl_native, srf_table, fwhm_table = 
 #' The 6 remaining bundled sensors (Landsat 4/5/7/8, Sentinel-3A/B OLCI,
 #' Terra/Aqua MODIS) only ship SMAC-bundled SRF data, no plain per-band
 #' table -- still routed through this app's own convolve_smac_sensor()
-#' rather than `ToolsRTM::get.spectral.convolution.rfl()` (also fixed this
-#' round, see its own docstring) because that package function doesn't
-#' compute FWHM, and Sentinel-3/MODIS's SRF matrix needs the UNCOLLAPSED,
-#' per-detector-resolved profile for FWHM (get.coef.SMAC() averages that
-#' away via colMeans() for exactly those 3 sensors) -- a real data-shape
-#' complication left for future work rather than rushed here.
+#' rather than `ToolsRTM::get.spectral.convolution.rfl()` because that
+#' package function doesn't return FWHM, which this app shows. Both give
+#' band values that agree within 0.002 (checked Dec 2026).
 convolve_to_sensor <- function(wl_native, refl_native, sensor_key) {
   if (sensor_key == "PRISMA") {
     return(convolve_srf_sensor(wl_native, refl_native, ToolsRTM::srf.prisma, ToolsRTM::fwhm.prisma))

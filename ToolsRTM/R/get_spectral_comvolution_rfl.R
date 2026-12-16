@@ -16,8 +16,15 @@
 #' @param get.plots A boolean value indicating whether to generate plots of the spectral convolution.
 #'                  Default is TRUE.
 #'
+#' @details Each band value is the SRF-weighted mean of the spectrum. The spectrum is
+#' linearly interpolated at the SRF sample wavelengths, so SRFs on a non-integer grid
+#' (Sentinel-3 OLCI) or a 10 nm grid (MODIS) are handled too. SRF samples outside the
+#' spectrum's wavelength range are ignored and the weights renormalised over the rest;
+#' a band with no sample inside the range (e.g. MODIS thermal bands) returns `NA`.
+#'
 #' @return A data frame containing the convoluted reflectance values for the specified sensor,
 #' with columns `wave` (band center wavelength, nm) and `RFL` (convolved reflectance).
+#' Rows are in the sensor's `wl_smac` order (not always sorted by wavelength).
 #' @export
 #' @examples
 #' df <- data.frame(wave = ToolsRTM::dataSpec_PDB[, 1],
@@ -43,66 +50,47 @@ get.spectral.convolution.rfl <- function(df, sensor.i, get.plots=T) {
   }
 
   sensors.properties = get.coef.SMAC(sensor = sensor.i)
-  wlSensor =  sensors.properties[['wl.smac']]
-  coefs.SMAC  = sensors.properties[['coefs.SMAC']]
-  Sensor.name = sensors.properties[['Sensor.name']] ## this is mission name
+  wlSensor = as.numeric(sensors.properties[['wl.smac']])
 
-  bands_df <- data.frame(sensors.properties$wl.srf.smac)
-  weights_df <- data.frame(sensors.properties$p.srf.smac)
+  # One SRF per column: column j holds the sample wavelengths (wl.srf.smac)
+  # and weights (p.srf.smac) of band number id_smac_in_all[j].
+  wl_srf <- as.matrix(sensors.properties$wl.srf.smac)
+  p_srf  <- as.matrix(sensors.properties$p.srf.smac)
+  df <- df[order(df$wave), ]
 
-  if ( Sensor.name == 'Sentinel3B' || Sensor.name =='Sentinel3A' || Sensor.name == 'TerraAqua'){
-    bands_df <- colMeans(bands_df,na.rm=T)
-    bands_df <- round(bands_df, digits = 0)
-    weights_df <- colMeans(weights_df,na.rm=T)
+  # Weighted mean of the spectrum over one band's SRF. The spectrum is
+  # linearly interpolated at the SRF sample wavelengths, so SRFs sampled on
+  # a non-integer grid (Sentinel-3 OLCI) or a coarser grid (MODIS, 10 nm)
+  # are handled the same way as 1 nm SRFs. Only SRF samples inside the
+  # spectrum's range count, and the weights are renormalised over them.
+  convolve_band <- function(j) {
+    ok <- !is.na(wl_srf[, j]) & !is.na(p_srf[, j])
+    wl_j <- wl_srf[ok, j]
+    p_j  <- p_srf[ok, j]
+    r_j  <- stats::approx(df$wave, df$rfl, xout = wl_j)$y   # NA outside the spectrum
+    use  <- !is.na(r_j)
+    if (!any(use) || sum(p_j[use]) == 0) return(NA_real_)
+    sum(p_j[use] * r_j[use]) / sum(p_j[use])
   }
+  rfl_by_column <- vapply(seq_len(ncol(wl_srf)), convolve_band, numeric(1))
 
-  # Function to select wavelengths for each band including weights
-  selectWavelengths <- function(band, weights) {
-    merged_df <- merge(data.frame(wave = band, weight = weights), df, by = "wave", all.x = TRUE)
-    return(merged_df)
-  }
-
-  # Function to calculate convolution for each band
-  calculateConvolution <- function(selected_band) {
-    if (sum(selected_band$weight) == 0) {
-      conv_result <- NA
-    } else {
-      conv_result <- sum(selected_band$weight * selected_band$rfl, na.rm = TRUE) / sum(selected_band$weight)
-    }
-    return(conv_result)
-  }
-
-  # Apply the function to each band with respective weights
-  selected_wavelengths <- Map(selectWavelengths, bands_df, weights_df)
-  # Apply the convolution function to each selected band
-  convolution_results <- lapply(selected_wavelengths, calculateConvolution)
-
-  # wlSensor (= sensor.i$wl_smac, in RAW ARRAY ORDER) is only the correct
-  # band-center label for convolution_results[[b]] when the sensor's
-  # id_smac_in_all mapping happens to be the identity permutation (true for
-  # Sentinel-2A/B and Landsat 8 in the currently-bundled sensors, but NOT
-  # for Landsat 4/5/7, Sentinel-3A/B OLCI, or Terra/Aqua MODIS -- confirmed
-  # by inspecting id_smac_in_all for every bundled sensor). For those,
-  # convolution_results[[b]] (computed in wl.srf.smac/p.srf.smac's own
-  # natural per-band column order) was silently paired with the WRONG
-  # wl.smac entry. Fixed the same way convolve_smac_sensor() (the
-  # AEO-Course PROSAIL Shiny app's own, already-corrected version of this
-  # exact convolution) does: re-derive each column's true center wavelength
-  # from id_smac_in_all + the natural band number parsed out of
-  # band_id_smac, instead of assuming column order == wl.smac order.
+  # Return the bands in wl_smac order (the order of band_id_smac and of the
+  # SMAC coefficients). For Landsat-7/8 and Sentinel-2 the SRF columns are
+  # already in that order. For Sentinel-3 OLCI and Terra/Aqua MODIS they are
+  # stored in alphabetical band order (10, 11, ..., 19, 1, 20, ...), so each
+  # wl_smac entry is matched to its column through the band number in
+  # band_id_smac ("Band 7", "Band Oa7", ...) and id_smac_in_all.
   id_map <- as.numeric(sensor.i$id_smac_in_all)
-  band_labels <- sensor.i$band_id_smac
-  has_labels <- length(band_labels) == length(id_map) && all(grepl("Band[[:space:]]*[0-9]+", band_labels))
-  if (has_labels) {
-    natural_band_no <- as.numeric(regmatches(band_labels, regexpr("[0-9]+", band_labels)))
-    wave_out <- as.numeric(wlSensor)[match(id_map, natural_band_no)]
+  labels <- as.character(sensor.i$band_id_smac)
+  first_number <- regmatches(labels, regexpr("[0-9]+", labels))   # "Band Oa7 (VIS)" -> "7"
+  band_no <- if (length(first_number) == length(labels)) as.numeric(first_number) else NA
+  if (length(band_no) == length(id_map) && !anyNA(band_no) && all(band_no %in% id_map)) {
+    rfl_out <- rfl_by_column[match(band_no, id_map)]
   } else {
-    # No descriptive labels (Sentinel-2): id_smac_in_all is already a
-    # direct 1:nbands identity permutation into wl_smac.
-    wave_out <- as.numeric(wlSensor)
+    rfl_out <- rfl_by_column   # no band labels (Sentinel-2): columns are in wl_smac order
   }
 
-  df.conv = data.frame(wave=wave_out,  RFL=as.numeric(convolution_results))
+  df.conv = data.frame(wave = wlSensor, RFL = rfl_out)
 
 
   if (get.plots ==  T){

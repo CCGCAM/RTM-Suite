@@ -50,8 +50,9 @@ class SmacSensor:
     mission: str
     wl_smac: np.ndarray  # band center wavelengths SMAC's coefficients are defined at, (nbands,)
     coef: dict  # one (nbands,) array per name in _COEF_NAMES
-    wl_srf: np.ndarray  # (nsrf, nbands), NaN-padded -- SRF sample wavelengths per band
-    p_srf: np.ndarray  # (nsrf, nbands), NaN-padded -- SRF weights per band
+    wl_srf: np.ndarray  # (nsrf, nbands), NaN-padded -- SRF sample wavelengths per SRF column
+    p_srf: np.ndarray  # (nsrf, nbands), NaN-padded -- SRF weights per SRF column
+    srf_column: np.ndarray | None = None  # (nbands,) 0-based SRF column of each wl_smac band
 
 
 def _load_sensor(slug: str, mission: str) -> SmacSensor:
@@ -60,8 +61,12 @@ def _load_sensor(slug: str, mission: str) -> SmacSensor:
     ``smac_srf_wl_<slug>.csv``, ``smac_srf_weight_<slug>.csv``)."""
     with resources.files("toolsrtm.data").joinpath(f"smac_bands_{slug}.csv").open("r", encoding="utf-8") as f:
         f.readline()
-        bands = np.atleast_1d(np.loadtxt(f, delimiter=","))
-        wl_smac = bands[:, 0] if bands.ndim == 2 else bands
+        bands = np.loadtxt(f, delimiter=",", ndmin=2)
+        wl_smac = bands[:, 0]
+        # Second column (1-based in the CSV): which SRF column holds each band's
+        # response. Not the identity for Sentinel-3 OLCI and MODIS, whose SRF
+        # columns are stored in alphabetical band order.
+        srf_column = bands[:, 1].astype(int) - 1 if bands.shape[1] > 1 else None
 
     coef = {}
     with resources.files("toolsrtm.data").joinpath(f"smac_coef_{slug}.csv").open("r", encoding="utf-8") as f:
@@ -78,7 +83,8 @@ def _load_sensor(slug: str, mission: str) -> SmacSensor:
         f.readline()
         p_srf = np.genfromtxt(f, delimiter=",")
 
-    return SmacSensor(mission=mission, wl_smac=wl_smac, coef=coef, wl_srf=wl_srf, p_srf=p_srf)
+    return SmacSensor(mission=mission, wl_smac=wl_smac, coef=coef, wl_srf=wl_srf, p_srf=p_srf,
+                      srf_column=srf_column)
 
 
 @functools.lru_cache(maxsize=None)
@@ -300,33 +306,45 @@ def get_smac(
 
 def spectral_convolution(wave: np.ndarray, values: np.ndarray, sensor: SmacSensor) -> np.ndarray:
     """Weighted-average a high-resolution spectrum onto a sensor's bands
-    using its spectral response function (SRF). Direct port of
-    ``ToolsRTM::get.spectral.convolution`` (the non-Sentinel-3/MODIS
-    per-detector-averaging branch -- Sentinel-2A has one SRF per band
-    already, no ``colMeans`` step needed).
+    using its spectral response function (SRF). Port of
+    ``ToolsRTM::get.spectral.convolution.rfl``.
+
+    The spectrum is linearly interpolated at each SRF sample wavelength, so
+    SRFs sampled on a non-integer grid (Sentinel-3 OLCI) or a coarse one
+    (MODIS, 10 nm) work like 1 nm SRFs. Only SRF samples inside ``wave``'s
+    range count, and the weights are renormalised over them.
 
     Parameters
     ----------
     wave : array_like, shape (nwl,)
-        Integer-nm wavelength grid ``values`` is defined on (must cover
-        every SRF sample wavelength for a band to get a non-NaN result).
+        Wavelength grid (nm) ``values`` is defined on.
     values : array_like, shape (nwl,)
+
+    Returns
+    -------
+    numpy.ndarray, shape (nbands,)
+        Band values in ``sensor.wl_smac`` order (NaN for a band with no SRF
+        sample inside ``wave``'s range).
     """
-    wave = np.asarray(wave)
+    wave = np.asarray(wave, dtype=float)
     values = np.asarray(values, dtype=float)
-    nbands = sensor.wl_srf.shape[1]
-    out = np.full(nbands, np.nan)
-    for b in range(nbands):
+    order = np.argsort(wave)
+    wave, values = wave[order], values[order]
+
+    ncols = sensor.wl_srf.shape[1]
+    by_column = np.full(ncols, np.nan)
+    for b in range(ncols):
         wl_b = sensor.wl_srf[:, b]
         p_b = sensor.p_srf[:, b]
-        valid = ~np.isnan(wl_b) & ~np.isnan(p_b)
+        valid = ~np.isnan(wl_b) & ~np.isnan(p_b) & (wl_b >= wave[0]) & (wl_b <= wave[-1])
         if not np.any(valid):
             continue
-        idx = np.searchsorted(wave, wl_b[valid])
-        in_range = (idx >= 0) & (idx < len(wave)) & (wave[np.clip(idx, 0, len(wave) - 1)] == wl_b[valid])
-        w = p_b[valid][in_range]
-        v = values[idx[in_range]]
+        w = p_b[valid]
         if w.sum() == 0:
             continue
-        out[b] = float(np.sum(w * v) / np.sum(w))
-    return out
+        v = np.interp(wl_b[valid], wave, values)
+        by_column[b] = float(np.sum(w * v) / np.sum(w))
+
+    if sensor.srf_column is not None:
+        return by_column[sensor.srf_column]
+    return by_column

@@ -24,11 +24,19 @@ Default is TRUE.}
 \value{
 A data frame containing the convoluted reflectance values for the specified sensor,
 with columns \code{wave} (band center wavelength, nm) and \code{RFL} (convolved reflectance).
+Rows are in the sensor's \code{wl_smac} order (not always sorted by wavelength).
 }
 \description{
 This function performs spectral convolution on reflectance data using a specified sensor's
 spectral response function. The convolution is essential for simulating how well the sensor
 captures the true reflectance values based on its spectral characteristics.
+}
+\details{
+Each band value is the SRF-weighted mean of the spectrum. The spectrum is
+linearly interpolated at the SRF sample wavelengths, so SRFs on a non-integer grid
+(Sentinel-3 OLCI) or a 10 nm grid (MODIS) are handled too. SRF samples outside the
+spectrum's wavelength range are ignored and the weights renormalised over the rest;
+a band with no sample inside the range (e.g. MODIS thermal bands) returns \code{NA}.
 }
 \examples{
 df <- data.frame(wave = ToolsRTM::dataSpec_PDB[, 1],

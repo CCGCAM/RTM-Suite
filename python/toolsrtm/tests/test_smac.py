@@ -47,3 +47,37 @@ def test_get_smac_matches_r_reference(r_name, slug):
     ref = pd.read_csv(REFDATA / f"ref_smac_{slug}.csv")
     for field in ATMO_FIELDS:
         np.testing.assert_allclose(getattr(atmo, field), ref[field].to_numpy(), rtol=1e-9, atol=1e-12)
+
+
+# --- spectral_convolution ------------------------------------------------------
+# Regression tests for a bug (fixed Dec 2026, R and Python) where Sentinel-3 OLCI
+# and MODIS band values were wrong: their SRFs are stored in alphabetical band
+# order (10, 11, ..., 19, 1, ...) and OLCI's SRF wavelengths are not integers,
+# so values were taken at the wrong wavelengths and paired with the wrong bands.
+
+_CENTRE_TOLERANCE_NM = {"Sentinel3A.OLCI": 5, "Sentinel3B.OLCI": 5, "TerraAqua.MODIS": 15}
+
+
+@pytest.mark.parametrize("name", list(_CENTRE_TOLERANCE_NM))
+def test_spectral_convolution_ramp_returns_band_centres(name):
+    # On a linear ramp rfl = wl / 2500, each band returns its SRF-weighted
+    # centre / 2500, which must be close to the nominal centre wl_smac.
+    from toolsrtm.smac import spectral_convolution
+
+    sensor = get_sensor(name)
+    wave = np.arange(400, 2501, dtype=float)
+    est_centre = spectral_convolution(wave, wave / 2500, sensor) * 2500
+    ok = sensor.wl_smac <= 2500  # MODIS has thermal bands outside the spectrum
+    np.testing.assert_allclose(est_centre[ok], sensor.wl_smac[ok], atol=_CENTRE_TOLERANCE_NM[name])
+
+
+def test_spectral_convolution_matches_r_all_sensors():
+    from toolsrtm.smac import spectral_convolution
+
+    spectrum = pd.read_csv(REFDATA / "ref_convolution_input_spectrum.csv")
+    ref = pd.read_csv(REFDATA / "ref_convolution_rfl_all_sensors.csv")
+    for name, rows in ref.groupby("sensor", sort=False):
+        sensor = get_sensor(name)
+        np.testing.assert_allclose(sensor.wl_smac, rows["wave"].to_numpy())
+        out = spectral_convolution(spectrum["wave"].to_numpy(), spectrum["rfl"].to_numpy(), sensor)
+        np.testing.assert_allclose(out, rows["RFL"].to_numpy(), rtol=1e-10, atol=1e-12, err_msg=name)

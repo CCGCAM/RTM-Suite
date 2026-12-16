@@ -26,6 +26,17 @@ Real bugs found and fixed while building/verifying the tutorial series
 above (each confirmed against known physics or by direct numerical
 comparison, not just code inspection):
 
+* `get.spectral.convolution.rfl()` returned wrong band values for
+  Sentinel-3A/B OLCI and Terra/Aqua MODIS. Their SRFs are stored in
+  alphabetical band order (10, 11, ..., 19, 1, ...), OLCI's SRF
+  wavelengths are not whole nanometres, and the function collapsed the
+  SRFs with `colMeans()`. Bands were taken at the wrong wavelengths and
+  paired with the wrong band centres (e.g. MODIS band 1, 645 nm, came out
+  near 487 nm on a ramp test). The spectrum is now interpolated at each
+  SRF sample, and bands are returned in `wl_smac` order. Landsat 4/5/7/8
+  and Sentinel-2A/B results are unchanged (identical to the old output).
+  The Python port (`toolsrtm.smac.spectral_convolution`) had the same
+  problem and gets the same fix; both now agree to 1e-15 for all 9 sensors.
 * `get.plots` argument handling in `SPART()` ignored the caller's actual
   value and forced `TRUE` whenever the argument was supplied at all.
 * `Compute_BRF()`'s `short.waves` handling silently recycled solar-
